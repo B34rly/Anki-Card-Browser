@@ -13,7 +13,7 @@ body {
     position: relative;
     border: 1px solid color-mix(in srgb, CanvasText 14%, Canvas);
     border-radius: 8px;
-    padding: 14px;
+    padding: var(--card-pad, 14px);
     padding-top: 0;
     cursor: pointer;
     overflow: hidden;
@@ -386,15 +386,39 @@ body.dragging-card .card-frame:hover {
 .deck-body.collapsed {
     overflow: hidden;
 }
+/* Density: a body class swaps the vars; JS re-measures the grid after. */
+:root { --grid-gap: 14px; --grid-min-col: 280px; --card-pad: 14px; }
+body.density-compact { --grid-gap: 8px; --grid-min-col: 220px; --card-pad: 8px; }
+body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18px; }
 .deck-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--grid-min-col), 1fr));
     grid-auto-rows: 10px;
     grid-auto-flow: dense;
-    gap: 14px;
-    padding: 14px;
+    gap: var(--grid-gap);
+    padding: var(--grid-gap);
 }
 .deck-cards:empty { display: none; }
+/* In view mode a grid holding only the quick-add ghost is effectively
+   empty — hide it like :empty does. */
+body.view-mode .deck-cards:has(> .add-card-ghost:only-child) { display: none; }
+
+/* Quick-add slot at the end of each deck's grid (edit mode). */
+.add-card-ghost {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 64px;
+    border: 1.5px dashed color-mix(in srgb, CanvasText 25%, Canvas);
+    border-radius: 8px; background: transparent;
+    color: color-mix(in srgb, CanvasText 55%, Canvas);
+    font-size: 13px; cursor: pointer;
+    transition: border-color 0.1s ease, color 0.1s ease, background 0.1s ease;
+}
+.add-card-ghost:hover {
+    border-color: Highlight; color: Highlight;
+    background: color-mix(in srgb, Highlight 6%, transparent);
+}
+.add-card-ghost-plus { font-size: 17px; line-height: 1; }
+body.view-mode .add-card-ghost { display: none; }
 
 /* ── Header plus-button ── */
 .root-header {

@@ -102,6 +102,7 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         self._filters = FilterState()
         self._tracker = ChangeTracker()
         self._edit_mode: bool = False
+        self._density: str = "comfortable"
         self._collapsed_decks: set[int] = set()
         self._open_detail: tuple[str, int] | None = None
         self._eager: bool = False
@@ -497,6 +498,34 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             started = actions.apply_scheduling_action(self, col, action, card_ids)
         if started:
             self._web.eval("clearSelection()")
+
+    # ── Density ──
+
+    _DENSITY_KEY = "cardBrowser_density"
+    _DENSITIES = ("compact", "comfortable", "spacious")
+
+    @classmethod
+    def load_density(cls, col) -> str:
+        """The persisted grid density (falls back to comfortable)."""
+        try:
+            saved = col.get_config(cls._DENSITY_KEY, "comfortable")
+        except Exception:
+            saved = "comfortable"
+        return saved if saved in cls._DENSITIES else "comfortable"
+
+    def set_density(self, density: str, persist: bool = True) -> None:
+        """Switch the grid density live (body class + grid re-measure)."""
+        if density not in self._DENSITIES:
+            density = "comfortable"
+        if density == self._density:
+            return
+        self._density = density
+        if persist and mw.col is not None:
+            try:
+                mw.col.set_config(self._DENSITY_KEY, density)
+            except Exception:
+                pass
+        self._web.eval(f"setDensity({json.dumps(density)})")
 
     def move_units_to_deck(self, deck_id: int, cids_str: str) -> None:
         """Public entry for drops landing outside the page (the sidebar

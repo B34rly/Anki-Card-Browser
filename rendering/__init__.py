@@ -14,6 +14,7 @@ from .detail import (
 )
 from .frames import (
     FLAG_COLORS,
+    build_add_card_ghost,
     build_card_menu,
     build_empty_state,
     build_flag_indicator,
@@ -33,6 +34,7 @@ from .notes import (
 
 __all__ = [
     "FLAG_COLORS",
+    "build_add_card_ghost",
     "build_card_menu",
     "build_detail_actions",
     "build_empty_state",

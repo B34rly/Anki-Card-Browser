@@ -10,6 +10,19 @@ function setEditMode(on) {
 /* Python bakes _initialEditMode into the page before this script, so the page
    loads directly in the right mode (no flash of the wrong controls). */
 setEditMode(typeof _initialEditMode === 'undefined' ? false : _initialEditMode);
+
+/* Grid density (compact/comfortable/spacious): a body class drives the CSS
+   vars; cards must be re-measured since their heights change. */
+function setDensity(d) {
+    document.body.classList.remove('density-compact', 'density-spacious');
+    if (d === 'compact' || d === 'spacious') {
+        document.body.classList.add('density-' + d);
+    }
+    if (typeof layoutGrid === 'function') {
+        document.querySelectorAll('.deck-cards').forEach(layoutGrid);
+    }
+}
+setDensity(typeof _initialDensity === 'undefined' ? '' : _initialDensity);
 function closeAllCardMenus() {
     document.querySelectorAll('.card-menu.open').forEach(function(m) {
         m.classList.remove('open', 'flip-up');

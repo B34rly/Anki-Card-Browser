@@ -133,3 +133,14 @@ def test_sidebar_drop_moves_cards(widget, fake_mw):
     beta_did = col.decks.id_for_name("Parent::Beta")
     widget._deck_tree.cards_dropped.emit(beta_did, str(cid))
     assert col.get_card(CardId(cid)).did == beta_did
+
+
+def test_density_combo_applies_and_survives_repopulate(widget, fake_mw):
+    idx = widget._density_combo.findData("compact")
+    widget._density_combo.setCurrentIndex(idx)
+    assert widget.tray._density == "compact"
+    assert fake_mw.col.get_config("cardBrowser_density") == "compact"
+
+    widget._populate_combo()  # e.g. a deck change — must keep the setting
+    assert widget._density_combo.currentData() == "compact"
+    assert widget.tray._density == "compact"
