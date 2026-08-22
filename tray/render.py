@@ -27,6 +27,7 @@ from ..core.card_data import (
 from ..rendering import (
     build_add_card_ghost,
     build_card_table,
+    build_empty_deck_state,
     build_empty_state,
     build_selection_bar,
     render_normal_card,
@@ -171,6 +172,11 @@ class RenderMixin:
             # Sections without hits are hidden entirely, so a zero-match
             # filter would otherwise leave a silent, blank page.
             body += build_empty_state(self._filters.search_text)
+        elif not all_cids:
+            # A genuinely empty deck (no filters) — onboarding, not a blank
+            # page. The add-card CTA is edit-mode-only (CSS-gated).
+            add_did = root_node.deck_id or None
+            body += build_empty_deck_state(add_did)
 
         self._render_page(body, restore_scroll=True)
 
@@ -359,10 +365,16 @@ class RenderMixin:
             node = self._tree_root
             if node is None:
                 return None
-            parent_path = self._tree_name
+            # Under the all-decks root the children ARE the top-level decks;
+            # their section labels must not be prefixed with the pseudo-deck
+            # name (mirrors the full-render special case in _render_deck_tree).
+            parent_path = "" if node.deck_id == 0 else self._tree_name
             # Root's children start at depth 0 (root itself is the title bar).
             for child in node.children:
-                child_path = f"{parent_path}::{child.name}"
+                child_path = (
+                    child.name if not parent_path
+                    else f"{parent_path}::{child.name}"
+                )
                 if child.deck_id == deck_id:
                     return (child, child_path, 0)
                 found = self._find_node_context(deck_id, child, child_path, 1)
@@ -405,6 +417,11 @@ class RenderMixin:
         pass would have allowed. Cards render as the usual placeholders and
         lazy-fill from there.
         """
+        # A mount reply that lands after the page switched out of deferred
+        # mode (e.g. the user toggled table view) would rebuild the group
+        # maps the new page expects empty — drop stale requests.
+        if self._table_view or not self._deferred:
+            return
         try:
             deck_id = int(payload)
         except ValueError:
