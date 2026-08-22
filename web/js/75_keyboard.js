@@ -1,10 +1,197 @@
-/* ── Keyboard-first grid navigation ──
-   Arrows move a focus ring across the visible rendered units, Enter opens
-   the focused unit's detail, Space toggles selection, and single-key
-   actions (s/b/e/0-7/Del) act on the focused unit through the same bulk
-   bridge path as the selection bar (so group leads expand to their members
-   in Python). `?` shows a shortcut cheat-sheet. All of it stands down while
-   the detail overlay is open or a form control/editor has focus. */
+/* ── Keyboard input: the one place every key binding lives ──
+
+   A single document-level keydown listener dispatches through KEYMAP, a
+   declarative table of bindings. Each binding names the contexts it is
+   active in, and the `?` cheat-sheet renders straight from the same table,
+   so the sheet can never drift from the real bindings.
+
+   Contexts (exactly one active per event, resolved in this order):
+     typing  — focus is in an input/textarea/select/contenteditable
+     help    — the `?` cheat-sheet is open (swallows everything unbound)
+     overlay — the detail overlay is open
+     grid    — the default: navigating the card grid
+
+   The grid's focus ring (_kbFocusId) is also owned here: arrows move it,
+   Enter/Space/single-key actions act on it, and mouse gestures (opening a
+   unit, toggling selection, opening a card menu) keep it in step so the
+   two input styles hand off cleanly. Python's menu/bar key-hint badges
+   (rendering/frames.py) mirror the single-key bindings below. */
+
+function _keyContext() {
+    var t = document.activeElement;
+    if (t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable)) {
+        return 'typing';
+    }
+    var help = document.getElementById('kb-help');
+    if (help && help.classList.contains('open')) return 'help';
+    var overlay = document.getElementById('overlay');
+    if (overlay && overlay.classList.contains('open')) return 'overlay';
+    return 'grid';
+}
+
+function _cmd(s) {
+    if (typeof pycmd === 'function') pycmd(s);
+}
+
+/* Plain single-key match: no Ctrl/Cmd/Alt (Shift is allowed — capitals and
+   `?` still count), so browser shortcuts like Ctrl+S stay untouched. */
+function _plain(e, keys) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    return keys.indexOf(e.key.length === 1 ? e.key.toLowerCase() : e.key) !== -1;
+}
+
+function _escapeAction() {
+    /* One cascade, nearest layer first: help sheet → step out of an edit
+       field → close the overlay → clear the focus ring and selection. */
+    var help = document.getElementById('kb-help');
+    if (help && help.classList.contains('open')) {
+        toggleKbHelp(false);
+        return;
+    }
+    var overlay = document.getElementById('overlay');
+    var overlayOpen = overlay && overlay.classList.contains('open');
+    var focused = document.activeElement;
+    if (overlayOpen && focused && focused.classList
+            && focused.classList.contains('edit-field')) {
+        focused.blur();  /* second Esc closes */
+        return;
+    }
+    if (overlayOpen) {
+        closeOverlay();
+        return;
+    }
+    _kbSetFocus(null);
+    clearSelection();
+}
+
+function _kbBulk(action) {
+    /* Single-key actions route through the bulk bridge path so Python
+       expands group leads, exactly like the selection bar. An active
+       selection is the target (the focused unit is just the toggle cue);
+       otherwise the focused unit alone. */
+    var el = _kbEl(_kbFocusId);
+    if (!el) return;
+    var ids = (typeof _selected !== 'undefined' && _selected.size > 0)
+        ? Array.from(_selected).join(',')
+        : _unitDetailId(el);
+    if (action === 'suspend') {
+        action = el.classList.contains('suspended') ? 'unsuspend' : 'suspend';
+    } else if (action === 'bury') {
+        action = el.classList.contains('buried') ? 'unbury' : 'bury';
+    }
+    _cmd('bulk:' + action + ':' + ids);
+}
+
+/* Binding fields:
+     hint     display string for the cheat-sheet (and doc for badge hints)
+     desc     cheat-sheet description; omit to hide a row
+     ctx      contexts the binding is active in
+     edit     true → edit mode only (silently swallowed in view mode)
+     match(e) key predicate
+     prevent  call e.preventDefault() before running
+     run(e)   the action */
+var KEYMAP = [
+    {hint: 'Esc', desc: 'Close / clear', ctx: ['typing', 'help', 'overlay', 'grid'],
+     match: function(e) { return e.key === 'Escape'; },
+     run: _escapeAction},
+
+    {hint: 'Ctrl+F or /', desc: 'Search', ctx: ['grid', 'overlay'],
+     match: function(e) {
+         return ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')
+             || _plain(e, ['/']);
+     },
+     prevent: true,
+     run: function() { _cmd('focus_search:1'); }},
+
+    {hint: '← → ↑ ↓', desc: 'Move focus', ctx: ['grid'],
+     match: function(e) {
+         return _plain(e, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+     },
+     prevent: true,
+     run: function(e) {
+         if (e.key === 'ArrowLeft') _kbMove(-1, 0);
+         else if (e.key === 'ArrowRight') _kbMove(1, 0);
+         else if (e.key === 'ArrowUp') _kbMove(0, -1);
+         else _kbMove(0, 1);
+     }},
+
+    {hint: 'Enter', desc: 'Open detail', ctx: ['grid'],
+     match: function(e) { return _plain(e, ['Enter']); },
+     run: function(e) {
+         var el = _kbEl(_kbFocusId);
+         if (!el) return;
+         e.preventDefault();
+         _kbOpen(el);
+     }},
+
+    {hint: 'Space', desc: 'Select / deselect', ctx: ['grid'], edit: true,
+     match: function(e) { return _plain(e, [' ']); },
+     run: function(e) {
+         var el = _kbEl(_kbFocusId);
+         if (!el) return;
+         e.preventDefault();
+         toggleSelect(el);
+     }},
+
+    {hint: 'Ctrl+A', desc: 'Select all visible', ctx: ['grid'], edit: true,
+     match: function(e) {
+         return (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a';
+     },
+     prevent: true,
+     run: function() { selectAll(); }},
+
+    {hint: 'S · B', desc: 'Suspend · bury (toggles)', ctx: ['grid'], edit: true,
+     match: function(e) { return _plain(e, ['s', 'b']); },
+     run: function(e) { _kbBulk(e.key.toLowerCase() === 's' ? 'suspend' : 'bury'); }},
+
+    {hint: '1–7 · 0', desc: 'Flag · clear flag', ctx: ['grid'], edit: true,
+     match: function(e) { return _plain(e, ['0', '1', '2', '3', '4', '5', '6', '7']); },
+     run: function(e) { _kbBulk('flag_' + e.key); }},
+
+    {hint: 'E', desc: 'Edit card', ctx: ['grid'], edit: true,
+     match: function(e) { return _plain(e, ['e']); },
+     run: function() {
+         var el = _kbEl(_kbFocusId);
+         if (el) _cmd('edit_card:' + _unitDetailId(el));
+     }},
+
+    {hint: 'Del', desc: 'Delete', ctx: ['grid'], edit: true,
+     match: function(e) { return _plain(e, ['Delete']); },
+     run: function() { _kbBulk('delete'); }},
+
+    {hint: '?', desc: 'This help', ctx: ['grid', 'help'],
+     match: function(e) { return _plain(e, ['?']); },
+     prevent: true,
+     run: function() { toggleKbHelp(); }},
+
+    {hint: '← / →', desc: 'Previous / next card (in detail)', ctx: ['overlay'],
+     match: function(e) { return _plain(e, ['ArrowLeft', 'ArrowRight']); },
+     run: function(e) { overlayNav(e.key === 'ArrowLeft' ? -1 : 1); }},
+
+    {hint: 'Ctrl+Enter', desc: 'Save fields (in detail)', ctx: ['typing', 'overlay'],
+     match: function(e) { return (e.ctrlKey || e.metaKey) && e.key === 'Enter'; },
+     run: function(e) {
+         var overlay = document.getElementById('overlay');
+         if (!overlay || !overlay.classList.contains('open') || !_fieldsDirty()) return;
+         e.preventDefault();
+         saveNoteEdit();
+     }},
+];
+
+document.addEventListener('keydown', function(e) {
+    var ctx = _keyContext();
+    for (var i = 0; i < KEYMAP.length; i++) {
+        var b = KEYMAP[i];
+        if (b.ctx.indexOf(ctx) === -1) continue;
+        if (!b.match(e)) continue;
+        if (b.edit && !_editMode) return;  /* bound key, read-only mode */
+        if (b.prevent) e.preventDefault();
+        b.run(e);
+        return;
+    }
+});
+
+/* ── Grid focus ring ── */
 var _kbFocusId = null;
 
 function _kbUnits() {
@@ -32,6 +219,21 @@ function _kbSetFocus(el) {
     _kbFocusId = _unitDetailId(el);
     el.classList.add('kb-focus');
     el.scrollIntoView({block: 'nearest'});
+}
+
+/* Mouse gestures keep the ring in step so keyboard actions always target
+   the unit the user last touched: called from expandCard/expandNoteGroup,
+   toggleSelect and toggleMenu. Inner cards of a note group aren't units. */
+function _kbFollowGesture(el) {
+    var unit = el && el.closest
+        ? el.closest('.card-frame[data-cid], .note-group[data-group-lead], .card-placeholder[data-lazy]')
+        : null;
+    if (unit && unit.closest('.note-cards-body')) {
+        /* An inner card of an expanded note group isn't a unit — focus the
+           enclosing group instead. */
+        unit = unit.closest('.note-group[data-group-lead]');
+    }
+    if (unit) _kbSetFocus(unit);
 }
 
 /* After a targeted DOM rebuild the focused element is a fresh node — re-mark
@@ -88,41 +290,22 @@ function _kbMove(dx, dy) {
 }
 
 function _kbOpen(el) {
-    if (typeof pycmd !== 'function') return;
     if (el.hasAttribute('data-group-lead')) {
-        pycmd('note_detail:' + _unitDetailId(el));
+        _cmd('note_detail:' + _unitDetailId(el));
     } else {
         /* Python re-dispatches group leads to the right detail kind. */
-        pycmd('card_detail:' + _unitDetailId(el));
+        _cmd('card_detail:' + _unitDetailId(el));
     }
 }
 
-/* ── Shortcut cheat-sheet (?) ── */
-function _kbHelpRows() {
-    return [
-        ['← → ↑ ↓', 'Move focus'],
-        ['Enter', 'Open detail'],
-        ['Space', 'Select / deselect'],
-        ['Ctrl+A', 'Select all visible'],
-        ['Esc', 'Close / clear'],
-        ['s · b', 'Suspend · bury (toggles)'],
-        ['1–7 · 0', 'Flag · clear flag'],
-        ['e', 'Edit card'],
-        ['Del', 'Delete'],
-        ['Ctrl+F or /', 'Search'],
-        ['? ', 'This help'],
-        ['← / → in detail', 'Previous / next card'],
-        ['Ctrl+Enter in detail', 'Save fields'],
-    ];
-}
-
+/* ── Shortcut cheat-sheet (?) — rendered from KEYMAP ── */
 function toggleKbHelp(show) {
     var el = document.getElementById('kb-help');
     if (!el) {
         el = document.createElement('div');
         el.id = 'kb-help';
-        var rows = _kbHelpRows().map(function(r) {
-            return '<tr><td><kbd>' + r[0] + '</kbd></td><td>' + r[1] + '</td></tr>';
+        var rows = KEYMAP.filter(function(b) { return b.desc; }).map(function(b) {
+            return '<tr><td><kbd>' + b.hint + '</kbd></td><td>' + b.desc + '</td></tr>';
         }).join('');
         el.innerHTML = '<div class="kb-card"><h3>Keyboard shortcuts</h3>' +
             '<table>' + rows + '</table></div>';
@@ -132,52 +315,3 @@ function toggleKbHelp(show) {
     var on = (typeof show === 'boolean') ? show : !el.classList.contains('open');
     el.classList.toggle('open', on);
 }
-
-document.addEventListener('keydown', function(e) {
-    var t = document.activeElement;
-    if (t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable)) return;
-    var overlay = document.getElementById('overlay');
-    if (overlay && overlay.classList.contains('open')) return;
-    var help = document.getElementById('kb-help');
-    if (help && help.classList.contains('open')) {
-        if (e.key === 'Escape' || e.key === '?') {
-            e.preventDefault();
-            toggleKbHelp(false);
-        }
-        return;  /* the sheet swallows everything else */
-    }
-    if (e.ctrlKey || e.metaKey || e.altKey) return;  /* Ctrl+A/F live elsewhere */
-    switch (e.key) {
-        case 'ArrowRight': e.preventDefault(); _kbMove(1, 0); return;
-        case 'ArrowLeft': e.preventDefault(); _kbMove(-1, 0); return;
-        case 'ArrowDown': e.preventDefault(); _kbMove(0, 1); return;
-        case 'ArrowUp': e.preventDefault(); _kbMove(0, -1); return;
-        case '?': e.preventDefault(); toggleKbHelp(true); return;
-        case 'Escape': _kbSetFocus(null); return;  /* 20_overlay clears selection */
-    }
-    var el = _kbEl(_kbFocusId);
-    if (!el) return;
-    if (e.key === 'Enter') { e.preventDefault(); _kbOpen(el); return; }
-    if (!_editMode || typeof pycmd !== 'function') return;
-    if (e.key === ' ') { e.preventDefault(); toggleSelect(el); return; }
-    /* Action keys route through the bulk path so Python expands group leads
-       to their member cards, exactly like the selection bar. With an active
-       selection they act on it (the focused unit is the toggle cue);
-       otherwise on the focused unit alone. */
-    var ids = (_selected && _selected.size > 0)
-        ? Array.from(_selected).join(',')
-        : _unitDetailId(el);
-    if (e.key >= '0' && e.key <= '7') { pycmd('bulk:flag_' + e.key + ':' + ids); return; }
-    if (e.key === 'Delete') { pycmd('bulk:delete:' + ids); return; }
-    switch (e.key.toLowerCase()) {
-        case 's':
-            pycmd('bulk:' + (el.classList.contains('suspended') ? 'unsuspend' : 'suspend') + ':' + ids);
-            return;
-        case 'b':
-            pycmd('bulk:' + (el.classList.contains('buried') ? 'unbury' : 'bury') + ':' + ids);
-            return;
-        case 'e':
-            pycmd('edit_card:' + _unitDetailId(el));
-            return;
-    }
-});
