@@ -498,6 +498,14 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         if started:
             self._web.eval("clearSelection()")
 
+    def move_units_to_deck(self, deck_id: int, cids_str: str) -> None:
+        """Public entry for drops landing outside the page (the sidebar
+        tree): identical to an in-page drop on a section header."""
+        col = mw.col
+        if col is None:
+            return
+        self._on_move_cards(col, f"{deck_id}:{cids_str}")
+
     def _on_move_cards(self, col, payload: str) -> None:
         """Drag-and-drop: "<deck_id>:<cids>". Lead cids stand in for their
         whole group (the drag handle is the group frame; inner cards aren't

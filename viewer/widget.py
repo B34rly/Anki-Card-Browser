@@ -121,6 +121,7 @@ class CardBrowserWidget(QWidget):
         self._deck_tree = DeckTree()
         self._deck_tree.deck_selected.connect(self._on_tree_deck_selected)
         self._deck_tree.subdeck_created.connect(self._refresh_current_deck)
+        self._deck_tree.cards_dropped.connect(self._on_sidebar_drop)
         left_layout.addWidget(self._deck_tree, 1)
 
         # ── Splitter: left panel | card tray ──
@@ -432,6 +433,10 @@ class CardBrowserWidget(QWidget):
         self._repopulate_filter_combo(
             self._notetype_combo, "All notetypes", 0, pairs
         )
+
+    def _on_sidebar_drop(self, deck_id, cids: str) -> None:
+        """Cards dragged from the grid and dropped on a sidebar deck row."""
+        self.tray.move_units_to_deck(int(deck_id), cids)
 
     # ── Search box helpers ──
 
