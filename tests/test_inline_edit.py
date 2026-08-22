@@ -89,6 +89,7 @@ def test_save_note_field_count_mismatch_is_refused(tray, fake_mw):
     note = col._test_notes["apple"]
     before = col.get_note(note.id).fields
 
+    tray._on_bridge_cmd(f"card_detail:{cids['apple']}")  # save binds to it
     payload = json.dumps({
         "nid": note.id, "unit": cids["apple"], "fields": ["only one"],
     })
@@ -252,3 +253,35 @@ def test_dom_escape_blurs_field_before_closing(qapp, tray, fake_mw):
         )
     finally:
         page.close()
+
+
+def test_save_note_refused_when_no_detail_open(tray, fake_mw):
+    """save_note binds to the open overlay: a payload arriving with nothing
+    open (e.g. from event-handler markup in a rendered note) is ignored."""
+    import json
+    col = fake_mw.col
+    cids = col._test_cids
+    note = col._test_notes["apple"]
+    before = col.get_note(note.id).fields
+
+    payload = json.dumps({"nid": note.id, "unit": cids["apple"],
+                          "fields": ["hacked", "hacked"]})
+    tray._on_bridge_cmd(f"save_note:{payload}")
+    assert col.get_note(note.id).fields == before
+
+
+def test_save_note_refused_for_nid_mismatch(tray, fake_mw):
+    """Even with a detail open, a payload naming a different note id than the
+    open unit's note is refused — no arbitrary-note overwrite."""
+    import json
+    col = fake_mw.col
+    cids = col._test_cids
+    apple = col._test_notes["apple"]
+    banana = col._test_notes["banana"]
+    before = col.get_note(banana.id).fields
+
+    tray._on_bridge_cmd(f"card_detail:{cids['apple']}")  # apple is open
+    payload = json.dumps({"nid": banana.id, "unit": cids["apple"],
+                          "fields": ["x", "y"]})
+    tray._on_bridge_cmd(f"save_note:{payload}")
+    assert col.get_note(banana.id).fields == before

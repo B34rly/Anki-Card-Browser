@@ -25,6 +25,8 @@ import json
 
 from anki.cards import CardId
 from anki.decks import DeckId
+
+from ..core.card_data import is_io_mid
 from aqt import gui_hooks, mw
 from aqt.operations import CollectionOp
 from aqt.qt import (
@@ -219,8 +221,18 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             # Deferred trees keep most section bodies unmounted, and table
             # rows aren't card frames — either way the DOM a targeted patch
             # would address may not exist. A full render is cheap in both
-            # modes (empty bodies / metadata-only rows), so just converge.
+            # modes (empty bodies / metadata-only rows), so just converge —
+            # but still keep the overlay and the filter dropdowns in step,
+            # exactly as the targeted path does below.
+            od = self._open_detail  # the full render clears this
             self.refresh_tree()
+            if od is not None:
+                kind, oid = od
+                if kind == "note":
+                    self._push_note_detail(col, oid)
+                else:
+                    self._push_card_detail(col, oid)
+            self._emit_filter_options(col, bool(changes.note), bool(changes.card))
             return
         try:
             structural = self.sync_external_changes(col)
@@ -237,8 +249,15 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             )
         except Exception:
             # Never leave a stale view (or break the hook chain) because a
-            # targeted refresh hit an edge case — converge with a full render.
+            # targeted refresh hit an edge case — converge with a full render,
+            # still refreshing the filter dropdowns the render skips.
             self.refresh_tree()
+            try:
+                self._emit_filter_options(
+                    col, bool(changes.note), bool(changes.card)
+                )
+            except Exception:
+                pass
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -249,6 +268,10 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
     def show_toast(self, msg: str) -> None:
         """Transient in-page feedback (bottom-center pill, auto-hides)."""
         self._web.eval(f"showToast({json.dumps(msg)})")
+
+    def show_shortcuts(self) -> None:
+        """Open the in-page keyboard cheat-sheet (toolbar ? button)."""
+        self._web.eval("toggleKbHelp(true)")
 
     def _notify_tree_changed(self) -> None:
         """Tell the viewer the deck structure changed.
@@ -397,7 +420,7 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         fields client-side (focusDetailFields).
         """
         cid = int(payload)
-        if self._edit_target == "inline" and cid not in self._builder.io_groups:
+        if self._edit_target == "inline" and not self._card_is_io(col, cid):
             self._on_card_detail(col, payload)
             self._web.eval("focusDetailFields()")
             return
@@ -413,13 +436,25 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         The op pipeline refreshes the grid card; the success callback swaps
         the overlay back to the read view and toasts.
         """
-        from anki.notes import NoteId
+        from anki.cards import CardId
         try:
             data = json.loads(payload)
-            note = col.get_note(NoteId(int(data["nid"])))
+            nid = int(data["nid"])
             fields = [str(f) for f in data["fields"]]
             unit = int(data["unit"])
         except Exception:
+            return
+        # Bind the save to the overlay that's actually open: the editor may
+        # only rewrite the note behind the currently-shown detail unit. Stops
+        # a crafted save_note payload (e.g. from event-handler markup in a
+        # rendered note) from overwriting an arbitrary note by id.
+        if self._open_detail is None or unit != self._open_detail[1]:
+            return
+        try:
+            note = col.get_card(CardId(unit)).note()
+        except Exception:
+            return
+        if note.id != nid:
             return
         if len(fields) != len(note.fields):
             # The notetype changed under the open form; saving would scramble
@@ -617,11 +652,28 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
     def _on_detail_closed(self, col, payload: str) -> None:
         self._open_detail = None
 
+    def _card_is_io(self, col, cid: int) -> bool:
+        """True when *cid* is an Image Occlusion card (by notetype).
+
+        Checks the notetype directly rather than the render-populated
+        io_groups map, so it's correct in table mode too (where groups
+        aren't built) — otherwise IO cards there would fall through to the
+        inline field editor over raw occlusion JSON.
+        """
+        try:
+            return is_io_mid(col, col.get_card(CardId(cid)).note().mid)
+        except Exception:
+            return False
+
     def _push_card_detail(self, col, cid: int, is_refresh: bool = False) -> bool:
         """Build and show the detail overlay for a single card or IO group."""
         try:
             if cid in self._builder.io_groups:
                 html = details.build_io_detail(col, self._builder.io_groups[cid])
+            elif self._card_is_io(col, cid):
+                # Table mode / ungrouped: still render as occlusion (read-only
+                # fields), never the free-form editor over occlusion JSON.
+                html = details.build_io_detail(col, [cid])
             else:
                 html = details.build_card_detail(col, cid)
         except Exception:
@@ -665,12 +717,6 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             else self._push_card_detail(col, oid, is_refresh=True)
         )
         if not ok:
-            self._open_detail = None
-            self._web.eval("closeOverlay()")
-
-    def _close_detail_if_deleted(self, deleted_cids: set[int]) -> None:
-        """Close the detail overlay when its unit was just deleted."""
-        if self._open_detail is not None and self._open_detail[1] in deleted_cids:
             self._open_detail = None
             self._web.eval("closeOverlay()")
 
