@@ -461,6 +461,8 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             target = actions.prompt_change_deck(self, col, cids)
             if target is not None:
                 actions.move_cards(self, col, cids, target)
+        elif action == "change_notetype":
+            actions.open_change_notetype(self, col, cids)
         else:
             actions.apply_scheduling_action(self, col, action, cids)
 
@@ -486,6 +488,11 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             started = actions.prompt_tag_action(self, col, action, card_ids)
         elif action == "find_replace":
             started = actions.prompt_find_replace(self, col, card_ids)
+        elif action == "change_notetype":
+            # The dialog is async — we can't know whether it will be
+            # confirmed, so the selection stays put either way.
+            actions.open_change_notetype(self, col, card_ids)
+            started = False
         else:
             started = actions.apply_scheduling_action(self, col, action, card_ids)
         if started:

@@ -24,6 +24,7 @@ from ..core.card_data import get_cards_metadata, get_tags_for_cards
 CARD_ACTIONS = (
     "suspend", "unsuspend", "review_now", "bury", "unbury", "forget",
     "set_due", "reposition", "add_tag", "remove_tag", "change_deck",
+    "change_notetype",
 )
 
 
@@ -252,6 +253,26 @@ def prompt_find_replace(parent, col, cids) -> bool:
         .run_in_background(initiator=parent)
     )
     return True
+
+
+def open_change_notetype(parent, col, cids) -> None:
+    """Open Anki's Change Notetype dialog for the notes behind *cids*.
+
+    The dialog enforces the single-source-notetype rule itself (it warns on
+    a mixed selection) and runs its own op, so the page refresh arrives via
+    the normal pipeline (changes.notetype → full re-render).
+    """
+    from anki.notes import NoteId
+    from aqt.changenotetype import change_notetype_dialog
+
+    card_ids = [int(c) for c in cids]
+    note_ids = sorted(
+        NoteId(n)
+        for n in {m["nid"] for m in get_cards_metadata(col, card_ids).values()}
+    )
+    if not note_ids:
+        return
+    change_notetype_dialog(parent=parent, note_ids=note_ids)
 
 
 def prompt_change_deck(parent, col, cids) -> int | None:
