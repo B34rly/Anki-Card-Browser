@@ -26,6 +26,7 @@ from ..core.card_data import (
 )
 from ..rendering import (
     build_add_card_ghost,
+    build_card_table,
     build_empty_state,
     build_selection_bar,
     render_normal_card,
@@ -120,6 +121,20 @@ class RenderMixin:
         self.title = self._builder.title_text(
             col, root_name, visible, all_cids, meta, today
         )
+
+        if self._table_view:
+            # Flat triage table: globally sorted rows straight from the
+            # metadata — no sections, no lazy machinery.
+            ordered = order_cids(visible, meta, today, self._filters)
+            deck_names = {d.id: d.name for d in col.decks.all_names_and_ids()}
+            body = build_card_table(
+                ordered, meta, today, deck_names,
+                self._filters.sort_key, self._filters.sort_reverse,
+            )
+            if self._filters.active and not visible:
+                body = build_empty_state(self._filters.search_text)
+            self._render_page(body, restore_scroll=True)
+            return
 
         root_own = get_subtree_cids(col, root_node.deck_id, children=False)
         root_items = order_cids(

@@ -72,6 +72,11 @@ function tagClicked(e, el) {
         pycmd('filter_tag:' + el.getAttribute('data-tag'));
     }
 }
+function tableSort(e, key) {
+    /* A table column header — the Qt toolbar owns the sort state. */
+    e.stopPropagation();
+    if (typeof pycmd === 'function') pycmd('sort:' + key);
+}
 function deleteCard(e, cid) {
     e.stopPropagation();
     closeAllCardMenus();

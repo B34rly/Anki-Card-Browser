@@ -100,7 +100,8 @@ function detailShowSide(e, side) {
 function _detailUnits() {
     return Array.prototype.filter.call(
         document.querySelectorAll(
-            '.card-frame[data-cid], .note-group[data-group-lead], .card-placeholder[data-lazy]'),
+            '.card-frame[data-cid], .note-group[data-group-lead], '
+            + '.card-placeholder[data-lazy], .card-row[data-cid]'),
         function(el) { return !el.closest('.note-cards-body'); }
     );
 }
