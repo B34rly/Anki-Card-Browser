@@ -714,6 +714,15 @@ mark.search-hit {
 
 /* ── Keyboard navigation: focus ring + shortcut cheat-sheet ── */
 .kb-focus { outline: 2px solid Highlight; outline-offset: 2px; }
+.key-hint {
+    display: inline-block; margin-left: 8px; padding: 0 4px;
+    border: 1px solid color-mix(in srgb, CanvasText 20%, Canvas);
+    border-radius: 3px; font-size: 10px; line-height: 14px;
+    color: color-mix(in srgb, CanvasText 55%, Canvas);
+    background: color-mix(in srgb, CanvasText 5%, Canvas);
+    vertical-align: 1px;
+}
+.card-menu .key-hint { float: right; margin-top: 2px; }
 #kb-help {
     position: fixed; inset: 0; z-index: 300; display: none;
     align-items: center; justify-content: center;

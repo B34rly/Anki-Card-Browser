@@ -126,7 +126,7 @@ def build_note_group_html(
         f'    {count_html}'
         f'    {tag_strip}'
         f'    <div class="card-actions">'
-        f'      <button class="edit-card-btn" onclick="editCard(event,{lead_cid})" title="Edit note">&#9998;</button>'
+        f'      <button class="edit-card-btn" onclick="editCard(event,{lead_cid})" title="Edit note — key E">&#9998;</button>'
         f'      <button class="card-menu-btn" onclick="toggleMenu(event,\'grp-{gk}\')" >&#8942;</button>'
         f'    </div>'
         f'  </div>'
