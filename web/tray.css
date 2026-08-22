@@ -401,7 +401,13 @@ body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18p
 .deck-cards:empty { display: none; }
 /* In view mode a grid holding only the quick-add ghost is effectively
    empty — hide it like :empty does. */
-body.view-mode .deck-cards:has(> .add-card-ghost:only-child) { display: none; }
+body.view-mode .deck-cards:not(.deferred):has(> .add-card-ghost:only-child) {
+    display: none;
+}
+/* A deferred body must stay visible (and sized) so the mount observer can
+   see it coming — even before it holds anything. */
+.deck-cards.deferred { min-height: 56px; }
+.deck-cards.deferred:empty { display: grid; }
 
 /* Quick-add slot at the end of each deck's grid (edit mode). */
 .add-card-ghost {

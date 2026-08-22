@@ -55,6 +55,12 @@ from .filters import FilterState, order_cids
 # race. Larger result sets keep placeholder-based lazy loading.
 EAGER_RENDER_LIMIT = 120
 
+# Above this many visible cards, section bodies mount empty and are filled
+# on approach (mount_section) instead of mounting one placeholder div per
+# card up front — a whole-collection view would otherwise mount tens of
+# thousands of DOM nodes at once.
+SECTION_DEFER_LIMIT = 1500
+
 
 @dataclass
 class RenderContext:
@@ -67,6 +73,7 @@ class RenderContext:
     allowed: set[int] | None  # None = no filters active
     eager: bool = False
     collapsed: set[int] = field(default_factory=set)
+    deferred: bool = False  # section bodies mount on approach, not up front
 
 
 # ── IO-group helpers (shared by card building and the detail overlay) ──
@@ -358,7 +365,12 @@ class PageBuilder:
             [c for c in own_cids if ctx.allowed is None or c in ctx.allowed],
             ctx.meta, ctx.today, ctx.filters,
         )
-        cards_html = self.build_items(ctx, own_items) if own_items else ""
+        # In deferred mode the body ships empty — don't build (or sort into
+        # group maps) what mount_section will rebuild on approach anyway.
+        cards_html = (
+            self.build_items(ctx, own_items)
+            if own_items and not ctx.deferred else ""
+        )
 
         children_html = ""
         for child in node.children:
@@ -386,6 +398,16 @@ class PageBuilder:
         # filtered grid is a result list, not a place to grow the deck).
         ghost = build_add_card_ghost(deck_id) if ctx.allowed is None else ""
 
+        # Deferred mode: the body ships empty (data-mount) and is filled by
+        # mount_section when it nears the viewport.
+        if ctx.deferred and own_items:
+            cards_container = (
+                f'<div class="deck-cards deferred" data-mount="{deck_id}">'
+                f"{ghost}</div>"
+            )
+        else:
+            cards_container = f'<div class="deck-cards">{cards_html}{ghost}</div>'
+
         plus_menu = (
             f'<div class="plus-menu" id="plus-menu-{deck_id}">'
             f'<button onclick="plusAction(event,\'add_card\',{deck_id})">Add card…</button>'
@@ -411,7 +433,7 @@ class PageBuilder:
             f'</span>'
             f'</div>'
             f'<div class="deck-body{" collapsed" if collapsed else ""}" id="body-{deck_id}"{body_style}>'
-            f'<div class="deck-cards">{cards_html}{ghost}</div>'
+            f'{cards_container}'
             f'{children_html}'
             f'</div>'
             f'</div>'

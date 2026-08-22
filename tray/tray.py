@@ -103,6 +103,7 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         self._tracker = ChangeTracker()
         self._edit_mode: bool = False
         self._density: str = "comfortable"
+        self._deferred: bool = False
         self._collapsed_decks: set[int] = set()
         self._open_detail: tuple[str, int] | None = None
         self._eager: bool = False
@@ -209,6 +210,12 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             return
         if not self.isVisible():
             self._needs_refresh_on_show = True
+            return
+        if self._deferred:
+            # Deferred trees keep most section bodies unmounted — the DOM a
+            # targeted patch would address may simply not exist. A full
+            # render is cheap here (bodies ship empty), so just converge.
+            self.refresh_tree()
             return
         try:
             structural = self.sync_external_changes(col)
@@ -640,6 +647,7 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         "focus_search": _on_focus_search,
         "clear_filters": _on_clear_filters,
         "set_collapsed": _on_set_collapsed,
+        "mount_section": RenderMixin._on_mount_section,
         "lazy_load": RenderMixin._on_lazy_load,
         "lazy_load_note_cards": RenderMixin._on_lazy_load_note_cards,
         "preview_card": RenderMixin._on_preview_card,

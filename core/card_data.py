@@ -25,6 +25,19 @@ def _query_in_chunks(col, select_sql: str, card_ids: Sequence[int]) -> Iterator[
         yield from col.db.all(select_sql.format(ph=placeholders), *chunk)
 
 
+def get_subtree_cids(col, deck_id: int, children: bool = True) -> list[int]:
+    """Card ids under *deck_id*.
+
+    Deck id 0 is the synthetic whole-collection root ("All decks"): it has
+    no own cards, and its subtree is every card in the collection.
+    """
+    if not deck_id:
+        return col.db.list("SELECT id FROM cards") if children else []
+    from anki.decks import DeckId
+
+    return col.decks.cids(DeckId(deck_id), children=children)
+
+
 def get_cards_metadata(col, card_ids: Sequence[int]) -> dict[int, dict]:
     """Bulk-fetch card metadata in one SQL query instead of N get_card() calls.
 

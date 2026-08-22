@@ -343,9 +343,13 @@ class CardBrowserWidget(QWidget):
         prev = self._combo.currentData()
         self._combo.blockSignals(True)
         self._combo.clear()
+        # Deck id 0 = the synthetic whole-collection root.
+        self._combo.addItem("All decks", userData=0)
         for deck_id, name in get_top_level_decks():
             self._combo.addItem(name, userData=deck_id)
-        target = 0
+        # Default to the first real deck on a fresh open — "All decks" is a
+        # deliberate choice, not a surprise scan of the whole collection.
+        target = 1 if self._combo.count() > 1 else 0
         if prev is not None:
             idx = self._combo.findData(prev)
             if idx >= 0:
@@ -369,8 +373,10 @@ class CardBrowserWidget(QWidget):
         deck_name = self._combo.itemText(index)
 
         # Rebuild the sidebar tree (re-applying any active name filter —
-        # populate resets the tree to the saved expansion state).
-        self._deck_tree.populate(node, deck_name)
+        # populate resets the tree to the saved expansion state). Under the
+        # all-decks root the children are real top-level decks, so their
+        # names must not be prefixed with the pseudo-deck's label.
+        self._deck_tree.populate(node, "" if int(deck_id) == 0 else deck_name)
         if self._search.text().strip():
             self._deck_tree.filter(self._search.text())
 
