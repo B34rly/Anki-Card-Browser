@@ -11,7 +11,8 @@ Controls how the Card Browser opens when you click **Cards** in the toolbar.
 - **`"window"`** — The browser opens in a separate floating window, allowing
   you to use it side-by-side with Anki's main window.
 
-Restart Anki after changing this setting.
+Takes effect the next time you open the browser (no restart needed). The
+previously used host stays in the background until you restart, though.
 
 ### `display_mode`
 
@@ -25,7 +26,8 @@ Controls how cards are grouped and displayed in the browser.
   with per-card state breakdowns and an expandable card list. Image Occlusion
   notes are unaffected. Section headers show both note and card counts.
 
-Restart Anki after changing this setting.
+Takes effect when the browser widget is next built: reopen the window in
+window mode, or restart Anki in embedded mode.
 
 ### `default_edit_mode`
 
@@ -38,7 +40,9 @@ view/edit toggle button next to the subdeck search box.
 - **Edit mode** — Exposes per-card actions (edit, flag, tag, suspend, review,
   delete, …) and deck management controls (add card, add/rename/delete subdeck).
 
-Restart Anki after changing this setting.
+Takes effect when the browser widget is next built: reopen the window in
+window mode, or restart Anki in embedded mode. (You can always toggle
+View/Edit at runtime regardless of this default.)
 
 ### `edit_target`
 
@@ -53,4 +57,5 @@ place — that works regardless of this setting.)
   Revert discards. Image Occlusion notes always open the Browser (their
   fields hold occlusion data that a free-form editor would corrupt).
 
-Restart Anki after changing this setting.
+Takes effect when the browser widget is next built: reopen the window in
+window mode, or restart Anki in embedded mode.
