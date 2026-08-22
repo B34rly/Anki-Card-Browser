@@ -9,8 +9,9 @@ import re
 from collections.abc import Iterator, Sequence
 
 # SQLite limits the number of host parameters per statement (default 999), so
-# `... WHERE c.id IN (?, ?, …)` queries are run over card ids in chunks.
-_CHUNK_SIZE = 500
+# `... WHERE c.id IN (?, ?, …)` queries are run over card ids in chunks. Kept
+# just under the 999 limit to minimise round-trips on large collections.
+_CHUNK_SIZE = 900
 
 
 def _query_in_chunks(col, select_sql: str, card_ids: Sequence[int]) -> Iterator[tuple]:

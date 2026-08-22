@@ -45,9 +45,11 @@ function _flushLazy() {
    not visible. Requests are idempotent, so a duplicate is harmless. */
 setInterval(function() {
     if (typeof pycmd !== 'function') return;
+    var placeholders = document.querySelectorAll('.card-placeholder[data-lazy]');
+    if (placeholders.length === 0) return;  /* nothing left to rescue */
     var queued = false;
     var now = Date.now();
-    document.querySelectorAll('.card-placeholder[data-lazy]').forEach(function(el) {
+    placeholders.forEach(function(el) {
         if (el.closest('.deck-body.collapsed')) return;
         var key = el.getAttribute('data-lazy');
         /* A recent request may legitimately still be in flight — don't
@@ -114,6 +116,13 @@ initLazy();
 var _mountObserver = new IntersectionObserver(function(entries) {
     entries.forEach(function(entry) {
         if (!entry.isIntersecting) return;
+        /* A collapsed body has height 0 but its position can still intersect
+           the root margin. Stay observed (don't mount yet) — expanding the
+           section changes the target's box and re-fires this callback, so it
+           mounts only when actually revealed. Otherwise a heavily-collapsed
+           "All decks" tree would mount most sections at once, defeating the
+           defer. */
+        if (entry.target.closest('.deck-body.collapsed')) return;
         _mountObserver.unobserve(entry.target);
         _requestMount(entry.target);
     });
