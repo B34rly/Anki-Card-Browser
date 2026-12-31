@@ -24,7 +24,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libnss3 libxkbcommon-x11-0 libxcomposite1 \
-            libxdamage1 libxrandr2 libxtst6 libxss1 libasound2t64 libgbm1
+            libxdamage1 libxrandr2 libxtst6 libxss1 libasound2t64 libgbm1 libegl1
       - name: Install Python dependencies
         run: pip install anki aqt[qt6] pytest pyflakes
       - name: Lint
