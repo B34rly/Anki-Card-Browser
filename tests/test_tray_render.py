@@ -273,18 +273,17 @@ def test_normal_match_search_has_no_empty_state(tray, fake_mw):
     assert '<div class="empty-state">' not in tray._web.page_html
 
 
-# ── quick-add ghost + density ──
+# ── no quick-add ghost + density ──
 
 
-def test_add_card_ghost_in_unfiltered_sections(tray, fake_mw):
+def test_no_add_card_ghost_in_sections(tray, fake_mw):
+    """The quick-add ghost card was removed (owner request 2026-08-22): the
+    header "+" menu already covers add-card, and the ghost cluttered every
+    grid. Adding stays reachable via the plus menu."""
     html = tray._web.page_html
     alpha_did = fake_mw.col.decks.id_for_name("Parent::Alpha")
-    assert 'class="add-card-ghost"' in html
-    assert f"'add_card',{alpha_did}" in html
-
-    # A filtered view is a result list — no quick-add slots there.
-    tray.set_filters(search_text="banana")
-    assert 'class="add-card-ghost"' not in tray._web.page_html
+    assert 'class="add-card-ghost"' not in html
+    assert f"plusAction(event,'add_card',{alpha_did})" in html  # header + menu
 
 
 def test_density_setting_persists_and_applies_live(tray, fake_mw):
