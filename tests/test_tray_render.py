@@ -273,6 +273,17 @@ def test_normal_match_search_has_no_empty_state(tray, fake_mw):
     assert '<div class="empty-state">' not in tray._web.page_html
 
 
+# ── deck-header progress strip ──
+
+
+def test_deck_headers_carry_progress_strip(tray, fake_mw):
+    """Each section header renders the 2px due/total strip (inside the
+    .card-count span so targeted count refreshes keep it current)."""
+    html = tray._web.page_html
+    assert 'class="deck-progress"' in html
+    assert "deck-progress-fill" in html
+
+
 # ── no quick-add ghost + density ──
 
 

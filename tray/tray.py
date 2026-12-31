@@ -25,8 +25,6 @@ import json
 
 from anki.cards import CardId
 from anki.decks import DeckId
-
-from ..core.card_data import is_io_mid
 from aqt import gui_hooks, mw
 from aqt.operations import CollectionOp
 from aqt.qt import (
@@ -39,6 +37,7 @@ from aqt.qt import (
 )
 from aqt.webview import AnkiWebViewKind
 
+from ..core.card_data import is_io_mid
 from ..decks.ops import (
     confirm_delete_deck,
     open_add_cards,

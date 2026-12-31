@@ -33,6 +33,17 @@ def test_lazy_load_round_trip_fills_placeholder(qapp, tray, fake_mw, filtered_pa
         page.close()
 
 
+def test_lazy_filled_card_fades_in(qapp, tray, fake_mw, filtered_page_html):
+    page = DomPage(filtered_page_html, connected=True)
+    try:
+        page.wait_loaded()
+        assert page.run_js("document.querySelectorAll('.card-fade-in').length") == 0
+        page.pump_bridge(tray)
+        assert page.run_js("document.querySelectorAll('.card-frame.card-fade-in').length") == 1
+    finally:
+        page.close()
+
+
 def test_lazy_load_survives_late_bridge(qapp, tray, fake_mw, filtered_page_html):
     """Regression: pycmd connects *after* the IntersectionObserver flush.
 

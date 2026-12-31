@@ -12,6 +12,7 @@ from .frames import (
     build_flag_indicator,
     build_tag_strip,
     frame_classes,
+    icon,
 )
 
 
@@ -128,8 +129,8 @@ def build_note_group_html(
         f'    {count_html}'
         f'    {tag_strip}'
         f'    <div class="card-actions">'
-        f'      <button class="edit-card-btn" onclick="editCard(event,{lead_cid})" title="Edit note — key E">&#9998;</button>'
-        f'      <button class="card-menu-btn" onclick="toggleMenu(event,\'grp-{gk}\')" >&#8942;</button>'
+        f'      <button class="edit-card-btn" onclick="editCard(event,{lead_cid})" title="Edit note — key E">{icon("pencil", 14)}</button>'
+        f'      <button class="card-menu-btn" onclick="toggleMenu(event,\'grp-{gk}\')" title="Note actions">{icon("kebab", 15)}</button>'
         f'    </div>'
         f'  </div>'
         f'  <div class="card-menu" id="menu-grp-{gk}" onclick="event.stopPropagation()">'
@@ -139,7 +140,7 @@ def build_note_group_html(
         f'    {fields_table}'
         f'  </div>'
         f'  <div class="note-cards-toggle" onclick="toggleNoteCards(event,{gk})">'
-        f'    Show {n_cards} cards &#9656;'
+        f'    Show {n_cards} cards {icon("chevron-right", 12)}'
         f'  </div>'
         f'  <div class="note-cards-body" id="note-cards-{gk}">'
         f'  </div>'

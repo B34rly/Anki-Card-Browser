@@ -8,6 +8,34 @@ body {
     line-height: 1.45;
 }
 
+/* ── Shared inline-SVG icons (rendering.frames.icon) ── */
+.icon { display: block; flex-shrink: 0; }
+/* Icons that sit inline with text (detail buttons, note toggle). */
+.detail-btn .icon, .note-cards-toggle .icon {
+    display: inline-block; vertical-align: -2px;
+}
+
+/* Keyboard accessibility: a visible ring only for keyboard focus. */
+button:focus-visible {
+    outline: 2px solid Highlight; outline-offset: 1px;
+}
+
+/* ── Scrollbars: quiet, theme-following (stock Chromium is visually loud) ── */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, CanvasText 25%, transparent);
+    border-radius: 6px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, CanvasText 40%, transparent);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+::-webkit-scrollbar-corner { background: transparent; }
+
 /* ── Card frames ── */
 .card-frame {
     position: relative;
@@ -113,15 +141,17 @@ body {
     margin-left: auto;
 }
 .card-menu-btn {
+    display: inline-flex; align-items: center; justify-content: center;
     background: none; border: none; cursor: pointer;
-    font-size: 18px; color: GrayText; padding: 2px 6px;
+    color: GrayText; padding: 3px 5px;
     border-radius: 4px; line-height: 1;
     transition: background 0.15s ease, color 0.1s ease;
 }
 .card-menu-btn:hover { background: color-mix(in srgb, CanvasText 10%, Canvas); color: CanvasText; }
 .edit-card-btn {
+    display: inline-flex; align-items: center; justify-content: center;
     background: none; border: none; cursor: pointer;
-    font-size: 14px; color: GrayText; padding: 2px 6px;
+    color: GrayText; padding: 3px 5px;
     border-radius: 4px; line-height: 1;
     transition: opacity 0.15s ease, background 0.15s ease, color 0.1s ease;
 }
@@ -186,12 +216,14 @@ body {
 }
 #overlay-card img { max-width: 100%; height: auto; }
 #overlay-close {
-    position: absolute; top: 10px; right: 14px;
-    font-size: 22px; cursor: pointer; background: none;
+    position: absolute; top: 12px; right: 14px;
+    display: flex; align-items: center; justify-content: center;
+    padding: 4px; border-radius: 6px;
+    cursor: pointer; background: none;
     border: none; color: GrayText;
-    transition: color 0.1s ease;
+    transition: color 0.1s ease, background 0.1s ease;
 }
-#overlay-close:hover { color: CanvasText; }
+#overlay-close:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 8%, Canvas); }
 
 /* Lock scroll when overlay is open */
 body.overlay-open { overflow: hidden; padding-right: var(--scrollbar-w, 0px); }
@@ -309,7 +341,8 @@ body.overlay-open { overflow: hidden; padding-right: var(--scrollbar-w, 0px); }
 }
 .detail-nav {
     position: absolute; top: 50%; transform: translateY(-50%);
-    font-size: 26px; line-height: 1; padding: 6px 8px;
+    display: flex; align-items: center; justify-content: center;
+    line-height: 1; padding: 8px 4px;
     background: none; border: none; border-radius: 6px;
     color: GrayText; cursor: pointer; z-index: 5;
     transition: color 0.1s ease, background 0.1s ease;
@@ -360,6 +393,19 @@ body.dragging-card .card-frame:hover {
 .deck-info { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .card-count {
     color: GrayText; font-size: 12px; white-space: nowrap;
+}
+/* 2px due/total strip along the header's bottom edge — deck health at a
+   glance. Lives inside .card-count (so updateHeaderCounts refreshes it) but
+   positions against the sticky .deck-header. */
+.deck-progress {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+    background: color-mix(in srgb, CanvasText 7%, Canvas);
+    pointer-events: none; overflow: hidden;
+}
+.deck-progress-fill {
+    display: block; height: 100%;
+    background: var(--state-review-color);
+    transition: width 0.3s ease;
 }
 .state-counts {
     display: inline; font-size: inherit; font-weight: 600;
@@ -546,6 +592,8 @@ body.view-mode .root-header {
     transition: color 0.15s;
 }
 .note-cards-toggle:hover { color: CanvasText; }
+.note-cards-toggle .icon { transition: transform 0.15s ease; }
+.note-cards-toggle.expanded .icon { transform: rotate(90deg); }
 
 /* Individual cards within a note group */
 .note-cards-body {
@@ -620,6 +668,10 @@ body.view-mode .root-header {
 .card-placeholder .placeholder-inner {
     color: GrayText; font-size: 12px;
 }
+/* Lazy-filled cards ease in instead of popping (one-shot; the class stays
+   on the element but the animation has finished). */
+.card-fade-in { animation: card-fade-in 0.14s ease-out; }
+@keyframes card-fade-in { from { opacity: 0; } }
 
 /* ── Dark mode refinements ── */
 @media (prefers-color-scheme: dark) {
@@ -692,7 +744,10 @@ body.selection-open { padding-bottom: 74px; }
 }
 .sel-danger { color: #e74c3c; }
 .sel-danger:hover { border-color: #e74c3c; }
-.sel-close { color: GrayText; }
+.sel-close {
+    color: GrayText;
+    display: inline-flex; align-items: center; justify-content: center;
+}
 body.view-mode #selection-bar { display: none; }
 
 /* ── Search: match highlighting + zero-match empty state ── */

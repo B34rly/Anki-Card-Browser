@@ -5,6 +5,8 @@ is the one exception and is tested against `sample_col`.
 """
 from __future__ import annotations
 
+import re
+
 from conftest import addon_module
 
 card_rendering = addon_module("rendering")
@@ -327,3 +329,15 @@ def test_card_menu_shows_key_hints():
         can_reposition=False, delete_label="Delete card",
     )
     assert 'Unsuspend<span class="key-hint">S</span>' in html
+
+
+# ── shared inline-SVG icon set ──
+
+
+def test_card_controls_use_the_shared_icon_set(sample_col):
+    from anki.cards import CardId
+    cid = CardId(sample_col._test_cids["apple"])
+    html = card_rendering.render_normal_card(sample_col, cid)
+    for control in ("edit-card-btn", "card-menu-btn"):
+        assert re.search(rf'class="{control}"[^>]*><svg class="icon"', html), control
+

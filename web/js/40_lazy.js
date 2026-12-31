@@ -74,6 +74,9 @@ function fillCards(data) {
             tmp.innerHTML = data[key].trim();
             var card = tmp.firstElementChild;
             if (card) {
+                /* Soften the placeholder → content pop (a one-shot CSS
+                   animation; the class is inert once it has run). */
+                card.classList.add('card-fade-in');
                 /* A selected placeholder fills into a selected unit (the
                    data-lazy key IS the unit id). */
                 if (typeof _selected !== 'undefined' && _selected.has(key)) {

@@ -25,6 +25,38 @@ from ..core.card_state import (
 )
 
 
+# One inline-SVG icon language for every control (previously a mix of
+# Unicode glyphs — ✎ ⋮ ✕ ▼ — that rendered differently across fonts).
+# stroke/fill ride on currentColor so the buttons' existing colour rules
+# and hover states keep working unchanged.
+_ICON_PATHS = {
+    "pencil": (
+        '<path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>'
+    ),
+    "x": '<path d="M18 6 6 18M6 6l12 12"/>',
+    "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+    "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+    "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+}
+
+
+def icon(name: str, size: int = 16) -> str:
+    """An inline SVG icon (stroke = currentColor) from the shared set."""
+    if name == "kebab":  # filled dots, not strokes
+        return (
+            f'<svg class="icon" width="{size}" height="{size}" '
+            f'viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+            f'<circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/>'
+            f'<circle cx="12" cy="19" r="2"/></svg>'
+        )
+    return (
+        f'<svg class="icon" width="{size}" height="{size}" viewBox="0 0 24 24" '
+        f'fill="none" stroke="currentColor" stroke-width="2" '
+        f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        f'{_ICON_PATHS[name]}</svg>'
+    )
+
+
 def key_hint(key: str) -> str:
     """A small badge showing the keyboard shortcut for a button/menu row.
 
@@ -57,7 +89,7 @@ def build_selection_bar() -> str:
         f'<span id="selection-count">0 selected</span>'
         f'<span class="flag-row">{swatches}'
         f'<button class="flag-swatch flag-clear" title="Clear flag — key 0" '
-        f'onclick="selectionAction(event,\'flag_0\')">✕</button></span>'
+        f'onclick="selectionAction(event,\'flag_0\')">{icon("x", 12)}</button></span>'
         f'{btn("suspend", "Suspend", hint="S")}'
         f'{btn("unsuspend", "Unsuspend")}'
         f'{btn("bury", "Bury", hint="B")}'
@@ -67,7 +99,7 @@ def build_selection_bar() -> str:
         f'{btn("change_notetype", "Change notetype…")}'
         f'{btn("delete", "Delete", " sel-danger", hint="Del")}'
         f'<button class="sel-btn sel-close" onclick="clearSelection()" '
-        f'title="Clear selection">✕</button>'
+        f'title="Clear selection">{icon("x", 14)}</button>'
         f'</div>'
     )
 
@@ -175,7 +207,7 @@ def build_flag_row(cids_str: str) -> str:
     return (
         f'<div class="flag-row">{swatches}'
         f'<button class="flag-swatch flag-clear" title="Clear flag" '
-        f'onclick="cardAction(event,\'flag_0\',\'{cids_str}\')">✕</button>'
+        f'onclick="cardAction(event,\'flag_0\',\'{cids_str}\')">{icon("x", 12)}</button>'
         f'</div>'
     )
 
@@ -255,8 +287,8 @@ def render_normal_card(col, cid: int) -> str:
         f'    {badge}'
         f'    {tag_strip}'
         f'    <div class="card-actions">'
-        f'      <button class="edit-card-btn" onclick="editCard(event,{cid})" title="Edit card — key E">&#9998;</button>'
-        f'      <button class="card-menu-btn" onclick="toggleMenu(event,{cid})">&#8942;</button>'
+        f'      <button class="edit-card-btn" onclick="editCard(event,{cid})" title="Edit card — key E">{icon("pencil", 14)}</button>'
+        f'      <button class="card-menu-btn" onclick="toggleMenu(event,{cid})" title="Card actions">{icon("kebab", 15)}</button>'
         f'    </div>'
         f'  </div>'
         f'  <div class="card-menu" id="menu-{cid}" onclick="event.stopPropagation()">'

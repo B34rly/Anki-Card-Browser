@@ -28,6 +28,7 @@ from ..core.card_data import (
 )
 from ..rendering import (
     build_io_card_html,
+    icon,
     build_note_card_count,
     build_note_fields_table,
     build_note_group_html,
@@ -416,7 +417,7 @@ class PageBuilder:
         return (
             f'<div class="deck-section" data-deck-id="{deck_id}">'
             f'<div class="deck-header depth-{d}" onclick="toggleSection({deck_id})">'
-            f'<span class="{arrow_cls}" id="arrow-{deck_id}">▼</span>'
+            f'<span class="{arrow_cls}" id="arrow-{deck_id}">{icon("chevron-down", 12)}</span>'
             f'<span class="deck-name">{name_html}</span>'
             f'<span class="deck-info">'
             f'<button class="header-plus-btn" onclick="togglePlusMenu(event,{deck_id})" title="Add…">+</button>'
@@ -451,6 +452,24 @@ class PageBuilder:
 
     # ── Header counts and the widget title ──
 
+    @staticmethod
+    def _progress_strip(new: int, learn: int, upcoming: int, due: int) -> str:
+        """The 2px due/total bar along a deck header's bottom edge.
+
+        Ships inside the .card-count span so updateHeaderCounts refreshes it
+        with the numbers; CSS positions it across the full header width.
+        """
+        total = new + learn + upcoming + due
+        if not total:
+            return ""
+        now = learn + due
+        pct = round(100 * now / total, 1)
+        return (
+            f'<span class="deck-progress" title="{now} of {total} due now">'
+            f'<span class="deck-progress-fill" style="width:{pct}%"></span>'
+            f'</span>'
+        )
+
     def state_counts_html(self, col, all_cids: Sequence[int], meta=None, today=None) -> str:
         """Build compact coloured state-count spans for a deck header.
 
@@ -471,9 +490,12 @@ class PageBuilder:
                 f'<span class="sc sc-upcoming">{sc["upcoming"]}U</span> '
                 f'<span class="sc sc-due">{sc["due"]}D</span>'
             )
+            strip = self._progress_strip(
+                sc["new"], sc["learn"], sc["upcoming"], sc["due"]
+            )
             return (
                 f'<span class="card-count">{sc["notes"]} Notes / {sc["cards"]} '
-                f'<span class="state-counts">({counts})</span> cards</span>'
+                f'<span class="state-counts">({counts})</span> cards{strip}</span>'
             )
 
         total = len(all_cids)
@@ -497,9 +519,10 @@ class PageBuilder:
             f'<span class="sc sc-upcoming">{upcoming}U</span> '
             f'<span class="sc sc-due">{due}D</span>'
         )
+        strip = self._progress_strip(new, learn, upcoming, due)
         return (
             f'<span class="card-count">{total} '
-            f'<span class="state-counts">({counts})</span> cards</span>'
+            f'<span class="state-counts">({counts})</span> cards{strip}</span>'
         )
 
     def title_text(self, col, root_name: str,
