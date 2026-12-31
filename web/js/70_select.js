@@ -78,16 +78,7 @@ function selectAll() {
     });
     updateSelectionBar();
 }
-document.addEventListener('keydown', function(e) {
-    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a') return;
-    var t = document.activeElement;
-    if (t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable)) return;
-    var overlay = document.getElementById('overlay');
-    if (overlay && overlay.classList.contains('open')) return;
-    if (!_editMode) return;
-    e.preventDefault();
-    selectAll();
-});
+/* Ctrl/Cmd+A is bound in web/js/75_keyboard.js. */
 
 function clearSelection() {
     if (!_selected || _selected.size === 0) { updateSelectionBar(); return; }

@@ -161,3 +161,61 @@ def test_dom_keys_ignored_while_typing(qapp, tray, fake_mw):
         assert page.run_js("document.querySelectorAll('.kb-focus').length") == 0
     finally:
         page.close()
+
+
+def test_dom_search_keys_route_through_keymap(qapp, tray, fake_mw):
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        page.drain_pycmds()
+        _press(page, "f", ctrlKey=True)
+        assert "focus_search:1" in page.drain_pycmds()
+        _press(page, "/")
+        assert "focus_search:1" in page.drain_pycmds()
+    finally:
+        page.close()
+
+
+def test_dom_help_sheet_renders_from_keymap(qapp, tray, fake_mw):
+    """The cheat-sheet is generated from KEYMAP itself, so its row count
+    always matches the described bindings — it can't drift."""
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        _press(page, "?", shiftKey=True)
+        rows = page.run_js("document.querySelectorAll('#kb-help tr').length")
+        described = page.run_js(
+            "KEYMAP.filter(function(b) { return b.desc; }).length"
+        )
+        assert rows == described > 0
+        text = page.run_js("document.getElementById('kb-help').textContent")
+        for label in ("Search", "Move focus", "Suspend", "Select all"):
+            assert label in text
+    finally:
+        page.close()
+
+
+def test_dom_mouse_gestures_move_focus_ring(qapp, tray, fake_mw):
+    """Clicking a unit or opening its menu moves the keyboard focus ring, so
+    single-key actions (and the menu's key hints) target what was touched."""
+    col = fake_mw.col
+    cids = col._test_cids
+    tray.set_filters(search_text="a")  # matches several notes -> eager render
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        page.run_js("setEditMode(true); true")
+        apple, banana = str(cids["apple"]), str(cids["banana"])
+        page.run_js(
+            f"document.querySelector('[data-cid=\"{apple}\"]').click(); true"
+        )
+        assert page.run_js("_kbFocusId") == apple
+        page.run_js(
+            f"document.querySelector('[data-cid=\"{banana}\"] .card-menu-btn').click(); true"
+        )
+        assert page.run_js("_kbFocusId") == banana
+        assert page.run_js(
+            f"document.querySelector('[data-cid=\"{banana}\"]').classList.contains('kb-focus')"
+        )
+    finally:
+        page.close()

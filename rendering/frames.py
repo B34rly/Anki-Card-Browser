@@ -24,6 +24,15 @@ from ..core.card_state import (
 )
 
 
+def key_hint(key: str) -> str:
+    """A small badge showing the keyboard shortcut for a button/menu row.
+
+    The keys mirror the grid bindings in web/js/75_keyboard.js (they act on
+    the focused unit, or the whole selection when one is active).
+    """
+    return f'<span class="key-hint">{key}</span>' if key else ""
+
+
 def build_selection_bar() -> str:
     """The fixed bulk-action bar shown while a multiselect is active.
 
@@ -31,30 +40,30 @@ def build_selection_bar() -> str:
     button goes through selectionAction (JS) rather than baked-in id lists.
     """
     swatches = "".join(
-        f'<button class="flag-swatch" style="background:{c}" title="Flag {n}" '
+        f'<button class="flag-swatch" style="background:{c}" title="Flag {n} — key {n}" '
         f'onclick="selectionAction(event,\'flag_{n}\')"></button>'
         for n, c in FLAG_COLORS.items()
     )
 
-    def btn(action: str, label: str, extra_cls: str = "") -> str:
+    def btn(action: str, label: str, extra_cls: str = "", hint: str = "") -> str:
         return (
             f'<button class="sel-btn{extra_cls}" '
-            f'onclick="selectionAction(event,\'{action}\')">{label}</button>'
+            f'onclick="selectionAction(event,\'{action}\')">{label}{key_hint(hint)}</button>'
         )
 
     return (
         f'<div id="selection-bar" onclick="event.stopPropagation()">'
         f'<span id="selection-count">0 selected</span>'
         f'<span class="flag-row">{swatches}'
-        f'<button class="flag-swatch flag-clear" title="Clear flag" '
+        f'<button class="flag-swatch flag-clear" title="Clear flag — key 0" '
         f'onclick="selectionAction(event,\'flag_0\')">✕</button></span>'
-        f'{btn("suspend", "Suspend")}'
+        f'{btn("suspend", "Suspend", hint="S")}'
         f'{btn("unsuspend", "Unsuspend")}'
-        f'{btn("bury", "Bury")}'
+        f'{btn("bury", "Bury", hint="B")}'
         f'{btn("change_deck", "Change deck…")}'
         f'{btn("add_tag", "Add tag…")}'
         f'{btn("find_replace", "Find & replace…")}'
-        f'{btn("delete", "Delete", " sel-danger")}'
+        f'{btn("delete", "Delete", " sel-danger", hint="Del")}'
         f'<button class="sel-btn sel-close" onclick="clearSelection()" '
         f'title="Clear selection">✕</button>'
         f'</div>'
@@ -159,9 +168,9 @@ def build_card_menu(
     """
     suffix = " all" if is_group else ""
     susp_action = "unsuspend" if suspended else "suspend"
-    susp_label = ("Unsuspend" if suspended else "Suspend") + suffix
+    susp_label = ("Unsuspend" if suspended else "Suspend") + suffix + key_hint("S")
     bury_action = "unbury" if buried else "bury"
-    bury_label = ("Unbury" if buried else "Bury") + suffix
+    bury_label = ("Unbury" if buried else "Bury") + suffix + key_hint("B")
     bury_btn = f'<button onclick="cardAction(event,\'{bury_action}\',\'{cids_str}\')">{bury_label}</button>'
 
     reposition_btn = (
@@ -183,7 +192,7 @@ def build_card_menu(
         f'<button onclick="cardAction(event,\'remove_tag\',\'{cids_str}\')">Remove tag…</button>'
         f'<button onclick="cardAction(event,\'change_deck\',\'{cids_str}\')">Change deck…</button>'
         f'<hr class="card-menu-sep">'
-        f'<button class="card-menu-danger edit-only" onclick="deleteCard(event,\'{cids_str}\')">{delete_label}</button>'
+        f'<button class="card-menu-danger edit-only" onclick="deleteCard(event,\'{cids_str}\')">{delete_label}{key_hint("Del")}</button>'
     )
 
 
@@ -217,7 +226,7 @@ def render_normal_card(col, cid: int) -> str:
         f'    {badge}'
         f'    {tag_strip}'
         f'    <div class="card-actions">'
-        f'      <button class="edit-card-btn" onclick="editCard(event,{cid})" title="Edit card">&#9998;</button>'
+        f'      <button class="edit-card-btn" onclick="editCard(event,{cid})" title="Edit card — key E">&#9998;</button>'
         f'      <button class="card-menu-btn" onclick="toggleMenu(event,{cid})">&#8942;</button>'
         f'    </div>'
         f'  </div>'

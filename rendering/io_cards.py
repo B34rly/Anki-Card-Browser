@@ -90,7 +90,7 @@ def build_io_card_html(
         f'    {badge}'
         f'    {tag_strip}'
         f'    <div class="card-actions">'
-        f'      <button class="edit-card-btn" onclick="editCard(event,{card_ids[0]})" title="Edit card">&#9998;</button>'
+        f'      <button class="edit-card-btn" onclick="editCard(event,{card_ids[0]})" title="Edit card — key E">&#9998;</button>'
         f'      <button class="card-menu-btn" onclick="toggleMenu(event,\'{menu_id}\')">&#8942;</button>'
         f'    </div>'
         f'  </div>'

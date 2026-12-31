@@ -299,3 +299,31 @@ def test_build_detail_html_includes_actions_and_content():
     assert "Reposition" in html
     # nav arrows live in the overlay shell (tray/render.py), not per-detail
     assert "overlayNav" not in html
+
+
+# ── key-hint badges (mirror the bindings in web/js/75_keyboard.js) ──
+
+
+def test_selection_bar_shows_key_hints():
+    html = card_rendering.build_selection_bar()
+    assert '>Suspend<span class="key-hint">S</span>' in html
+    assert '>Bury<span class="key-hint">B</span>' in html
+    assert '>Delete<span class="key-hint">Del</span>' in html
+    # Unsuspend gets no badge — S is shown once, on the toggle's common case.
+    assert '>Unsuspend<span' not in html
+
+
+def test_card_menu_shows_key_hints():
+    html = card_rendering.build_card_menu(
+        "123", suspended=False, buried=False, is_group=False,
+        can_reposition=False, delete_label="Delete card",
+    )
+    assert 'Suspend<span class="key-hint">S</span>' in html
+    assert 'Bury<span class="key-hint">B</span>' in html
+    assert 'Delete card<span class="key-hint">Del</span>' in html
+    # A suspended card's menu shows Unsuspend — same key, same badge.
+    html = card_rendering.build_card_menu(
+        "123", suspended=True, buried=False, is_group=False,
+        can_reposition=False, delete_label="Delete card",
+    )
+    assert 'Unsuspend<span class="key-hint">S</span>' in html

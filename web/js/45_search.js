@@ -48,19 +48,9 @@ function _highlightIn(container, term) {
     });
 }
 
-/* Ctrl/Cmd+F or / while the grid has focus → focus the Qt search box.
-   The toolbar lives on the Qt side, so this goes through the bridge; the
-   viewer widget owns the matching QShortcut for when Qt has focus. */
-document.addEventListener('keydown', function(e) {
-    var t = document.activeElement;
-    if (t && (/^(input|textarea|select)$/i.test(t.tagName) || t.isContentEditable)) return;
-    var ctrlF = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f';
-    var slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
-    if (!ctrlF && !slash) return;
-    if (typeof pycmd !== 'function') return;
-    e.preventDefault();
-    pycmd('focus_search:1');
-});
+/* Ctrl/Cmd+F and / (bound in web/js/75_keyboard.js) send focus_search: so
+   the Qt toolbar focuses the search box; the viewer widget owns the
+   matching QShortcut for when Qt has focus. */
 
 /* Initial pass over everything the full render mounted (search mode renders
    matches eagerly, so this covers the common case in one go). */

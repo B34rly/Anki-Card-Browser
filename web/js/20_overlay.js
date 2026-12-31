@@ -6,6 +6,7 @@
 var _overlayId = null;
 
 function expandCard(el) {
+    _kbFollowGesture(el);  /* keyboard actions follow the mouse */
     if (maybeSelect(window.event, el)) return;  /* selection gesture */
     if (typeof pycmd !== 'function') return;  /* bridge still connecting */
     var cid = el.getAttribute('data-cid');
@@ -128,6 +129,7 @@ function overlayNav(dir) {
 
 /* ── Note group: detail overlay (fields + card template dropdown) ── */
 function expandNoteGroup(el) {
+    _kbFollowGesture(el);  /* keyboard actions follow the mouse */
     if (maybeSelect(window.event, el)) return;  /* selection gesture */
     if (typeof pycmd !== 'function') return;  /* bridge still connecting */
     var lead = el.getAttribute('data-group-lead');
@@ -234,35 +236,7 @@ function closeOverlay() {
         overlay.classList.remove('open');
     }, 280);
 }
-document.addEventListener('keydown', function(e) {
-    var overlay = document.getElementById('overlay');
-    var overlayOpen = overlay && overlay.classList.contains('open');
-    if (e.key === 'Escape') {
-        var focused = document.activeElement;
-        if (overlayOpen && focused && focused.classList
-                && focused.classList.contains('edit-field')) {
-            focused.blur();  /* step out of the field; second Esc closes */
-        } else if (overlayOpen) {
-            closeOverlay();
-        } else {
-            clearSelection();
-        }
-        return;
-    }
-    if (!overlayOpen) return;
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && _fieldsDirty()) {
-        e.preventDefault();
-        saveNoteEdit();
-        return;
-    }
-    /* Don't steal arrows from a focused form control (the card-preview
-       select uses them for options; the editor's fields for the caret). */
-    var focused = document.activeElement;
-    if (focused && (/^(select|input|textarea)$/i.test(focused.tagName)
-        || focused.isContentEditable)) return;
-    if (e.key === 'ArrowLeft') overlayNav(-1);
-    else if (e.key === 'ArrowRight') overlayNav(1);
-});
+/* Escape / Ctrl+Enter / overlay arrows are bound in web/js/75_keyboard.js. */
 
 function deckAction(e, action, deckId) {
     e.stopPropagation();

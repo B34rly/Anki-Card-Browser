@@ -25,6 +25,7 @@ function toggleMenu(e, id) {
     var wasOpen = menu.classList.contains('open');
     closeAllCardMenus();
     if (wasOpen) return;  /* second click on the same button closes it */
+    _kbFollowGesture(menu);  /* the menu's key hints act on this unit */
     menu.classList.add('open');
     menu.classList.remove('flip-up');
     /* Lift every enclosing card-frame so none clips/scales the menu (note-group
