@@ -29,6 +29,7 @@ from ..rendering import (
     build_empty_deck_state,
     build_empty_state,
     build_selection_bar,
+    icon,
     render_normal_card,
     sanitize_card_html,
 )
@@ -199,9 +200,9 @@ class RenderMixin:
             f"{body_html}"
             f'<div id="overlay" onclick="closeOverlay()">'
             f'  <div id="overlay-card" onclick="event.stopPropagation()">'
-            f'    <button id="overlay-close" onclick="closeOverlay()">&times;</button>'
-            f'    <button class="detail-nav detail-nav-prev" onclick="overlayNav(-1)" title="Previous card">&#8249;</button>'
-            f'    <button class="detail-nav detail-nav-next" onclick="overlayNav(1)" title="Next card">&#8250;</button>'
+            f'    <button id="overlay-close" onclick="closeOverlay()" title="Close">{icon("x", 18)}</button>'
+            f'    <button class="detail-nav detail-nav-prev" onclick="overlayNav(-1)" title="Previous card">{icon("chevron-left", 22)}</button>'
+            f'    <button class="detail-nav detail-nav-next" onclick="overlayNav(1)" title="Next card">{icon("chevron-right", 22)}</button>'
             f'    <div id="overlay-card-content"></div>'
             f'  </div>'
             f'</div>'

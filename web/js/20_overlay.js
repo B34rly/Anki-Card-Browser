@@ -155,14 +155,14 @@ function toggleNoteCards(e, gk) {
     var body = document.getElementById('note-cards-' + gk);
     if (!body) return;
     var toggle = e.currentTarget;
+    /* The chevron icon rotates via the .expanded class (CSS transform) —
+       no text munging. */
     if (body.classList.contains('open')) {
         body.classList.remove('open');
         toggle.classList.remove('expanded');
-        toggle.innerHTML = toggle.innerHTML.replace('▾', '▸');
     } else {
         body.classList.add('open');
         toggle.classList.add('expanded');
-        toggle.innerHTML = toggle.innerHTML.replace('▸', '▾');
         /* Load cards if empty */
         if (!body.hasChildNodes() || body.innerHTML.trim() === '') {
             var parent = body.closest('.note-group');

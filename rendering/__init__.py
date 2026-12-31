@@ -22,6 +22,7 @@ from .frames import (
     build_flag_indicator,
     build_flag_row,
     build_selection_bar,
+    icon,
     build_tag_strip,
     format_deck_path,
     frame_classes,
@@ -37,6 +38,7 @@ from .notes import (
 __all__ = [
     "FLAG_COLORS",
     "TABLE_ROW_LIMIT",
+    "icon",
     "sanitize_card_html",
     "build_card_menu",
     "build_card_table",

@@ -116,18 +116,19 @@ UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day
 - **Normalise card content typography** [S] — note templates bring arbitrary
   font sizes; clamp inside `.card-content` (e.g. `font-size: clamp(...)` or a
   max) so the grid keeps rhythm regardless of template CSS.
-- **Consistent icon set** [S] — ✎ ⋮ ✕ ▸ are mixed Unicode glyphs; swap for a
-  small inline-SVG set (the state badges already do this properly).
-- **Deck-header progress strip** [S] — a 2 px due/total bar under each header
-  gives an instant read of deck health; the counts already computed.
-- **Lazy-fill fade-in** [S] — filled cards pop in abruptly; a 120 ms opacity
-  transition on `fillCards` softens the grid while staying cheap.
+- **Consistent icon set** [DONE 2026-08-22] — ✎ ⋮ ✕ ▼ ▸ ‹ › swapped for a
+  small inline-SVG set (`rendering.frames.icon`, stroke = currentColor).
+- **Deck-header progress strip** [DONE 2026-08-22] — a 2 px due/total bar
+  along each header's bottom edge (ships inside `.card-count` so
+  `updateHeaderCounts` keeps it current).
+- **Lazy-fill fade-in** [DONE 2026-08-22] — a 140 ms one-shot opacity
+  animation on cards `fillCards` swaps in.
 - **Dark-mode audit** [S] — `color-mix` with system colours is mostly right;
   verify the selection glow, drop-target highlight, and detail stat tiles have
   enough contrast in dark themes (one screenshot pass with
   `prefers-color-scheme: dark` in the DOM harness).
-- **Scrollbar styling** [S] — the webview scrollbar is stock Chromium and
-  visually loud next to the styled content.
+- **Scrollbar styling** [DONE 2026-08-22] — slim overlay-style thumbs via
+  `::-webkit-scrollbar`, following the theme through `color-mix`.
 
 ## 4 · Code risks — reloading / staleness / correctness
 

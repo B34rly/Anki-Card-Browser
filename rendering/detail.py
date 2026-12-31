@@ -6,7 +6,7 @@ import time
 from html import escape as _esc
 
 from ..core.card_state import build_state_badge
-from .frames import build_flag_indicator, build_flag_row, build_tag_strip
+from .frames import build_flag_indicator, build_flag_row, build_tag_strip, icon
 
 # revlog.type / ease button labels (Anki's fixed encodings).
 _REVLOG_KINDS = {0: "Learn", 1: "Review", 2: "Relearn", 3: "Filtered",
@@ -133,9 +133,9 @@ def build_detail_actions(
         )
 
     edit_btn = (
-        '<button class="detail-btn" onclick="focusDetailFields(event)">✎ Edit</button>'
+        f'<button class="detail-btn" onclick="focusDetailFields(event)">{icon("pencil", 12)} Edit</button>'
         if inline_edit else
-        f'<button class="detail-btn" onclick="editCard(event,{edit_cid})">✎ Edit</button>'
+        f'<button class="detail-btn" onclick="editCard(event,{edit_cid})">{icon("pencil", 12)} Edit</button>'
     )
     return (
         f'<div class="detail-actions edit-only">'
