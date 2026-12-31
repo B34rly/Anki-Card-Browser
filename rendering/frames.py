@@ -17,6 +17,7 @@ from anki.consts import (
     QUEUE_TYPE_SUSPENDED,
 )
 
+from .sanitize import sanitize_card_html
 from ..core.card_state import (
     build_state_badge,
     card_countdown_from_meta,
@@ -82,6 +83,32 @@ def build_add_card_ghost(deck_id: int) -> str:
         f'<button class="add-card-ghost" '
         f'onclick="deckAction(event,\'add_card\',{deck_id})">'
         f'<span class="add-card-ghost-plus">+</span> Add card</button>'
+    )
+
+
+def build_empty_deck_state(add_deck_id: int | None = None) -> str:
+    """Onboarding notice for a deck (or whole collection) with no cards.
+
+    Offers an "Add card" button in edit mode when there's a real deck to add
+    to (edit-only via the `edit-only` class); the all-decks root passes None.
+    """
+    cta = ""
+    if add_deck_id:
+        cta = (
+            f'<button class="empty-state-clear edit-only" '
+            f'onclick="deckAction(event,\'add_card\',{add_deck_id})">'
+            f'+ Add your first card</button>'
+        )
+    return (
+        '<div class="empty-state">'
+        '<div class="empty-state-icon">'
+        '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" '
+        'stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+        'stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/>'
+        '<path d="M12 8v8M8 12h8"/></svg></div>'
+        '<div class="empty-state-msg">No cards here yet</div>'
+        f'{cta}'
+        "</div>"
     )
 
 
@@ -223,7 +250,7 @@ def render_normal_card(col, cid: int) -> str:
     countdown = card_countdown_from_meta(m, col.sched.today)
     cls = frame_classes(state, suspended, buried)
 
-    answer_html = card.answer()
+    answer_html = sanitize_card_html(card.answer())
     badge = build_state_badge(state, countdown)
     flag_html = build_flag_indicator(card.user_flag())
     try:

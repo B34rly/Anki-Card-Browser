@@ -28,6 +28,7 @@ from ..rendering import (
     build_note_fields_table,
     build_qa_content,
     build_revlog_table,
+    sanitize_card_html,
 )
 from ..core.card_state import (
     card_countdown_from_meta,
@@ -111,7 +112,7 @@ def build_card_detail(col, cid: int) -> str:
         state=state, countdown=countdown, flag=card.user_flag(),
         stats=stats, tags=note.tags,
         content_html=build_qa_content(
-            card.question(), card.answer(),
+            sanitize_card_html(card.question()), sanitize_card_html(card.answer()),
             fields_html=build_editable_fields(
                 nid=note.id, unit_id=cid,
                 fields=get_note_fields(col, note.id),
@@ -145,7 +146,7 @@ def build_io_detail(col, group_cids: list[int]) -> str:
     if img_src and masks:
         content = build_io_container(img_src, masks, io_suspended_ordinals(cards))
     else:
-        content = lead.answer()
+        content = sanitize_card_html(lead.answer())
 
     nt = col.models.get(note.mid)
     cids_str = ",".join(str(c) for c in group_cids)

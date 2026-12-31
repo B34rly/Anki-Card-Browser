@@ -743,7 +743,11 @@ mark.search-hit {
 }
 
 /* ── Table view: flat triage list ── */
-.card-table-wrap { padding: 8px 14px 14px; overflow-x: auto; }
+/* No overflow-x here: it would make the wrap a scroll container and the
+   header's `position: sticky; top: 0` would stick to the wrap (which never
+   scrolls vertically) instead of the page, so the header would scroll away.
+   The narrow columns ellipsize (.col-front / .col-deck) so the table fits. */
+.card-table-wrap { padding: 8px 14px 14px; }
 .card-table {
     width: 100%; border-collapse: collapse; font-size: 13px;
 }

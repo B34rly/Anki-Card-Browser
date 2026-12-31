@@ -91,7 +91,11 @@ class CardBrowserWidget(QWidget):
         search_row.setContentsMargins(0, 0, 0, 0)
         search_row.setSpacing(4)
         self._search = QLineEdit()
-        self._search.setPlaceholderText("Search subdecks…")
+        self._search.setPlaceholderText("Filter deck names…")
+        self._search.setToolTip(
+            "Filters the deck tree by name. To search card content, use the "
+            "search box above the grid (Ctrl+F)."
+        )
         self._search.setClearButtonEnabled(True)
         self._search.textChanged.connect(self._on_search_changed)
         search_row.addWidget(self._search, 1)
@@ -194,17 +198,18 @@ class CardBrowserWidget(QWidget):
 
         self._chip_buttons: dict[str, QPushButton] = {}
         chip_labels = {
-            "new": "New",
-            "learning": "Learning",
-            "due": "Due",
-            "upcoming": "Upcoming",
-            "suspended": "Suspended",
-            "buried": "Buried",
+            "new": ("New", "Cards never studied"),
+            "learning": ("Learning", "Cards in the learning/relearning step"),
+            "due": ("Due", "Review cards due today or earlier"),
+            "upcoming": ("Upcoming", "Review cards due in the future"),
+            "suspended": ("Suspended", "Manually suspended cards"),
+            "buried": ("Buried", "Cards buried until tomorrow"),
         }
-        for key, label in chip_labels.items():
+        for key, (label, tip) in chip_labels.items():
             btn = QPushButton(label)
             btn.setObjectName("filterChip")
             btn.setCheckable(True)
+            btn.setToolTip(f"Show only: {tip}")
             btn.toggled.connect(self._on_chip_toggled)
             row1_layout.addWidget(btn)
             self._chip_buttons[key] = btn
@@ -220,6 +225,10 @@ class CardBrowserWidget(QWidget):
 
         self._filter_btn = QPushButton("⚙ Filters")
         self._filter_btn.setObjectName("filterToggle")
+        self._filter_btn.setToolTip(
+            "Advanced filters: tag, flag, notetype, and ease / interval / "
+            "lapse / review ranges"
+        )
         self._filter_btn.clicked.connect(self._toggle_filter_panel)
         row2_layout.addWidget(self._filter_btn)
 
@@ -286,6 +295,12 @@ class CardBrowserWidget(QWidget):
         self._sort_dir_btn.clicked.connect(self._on_sort_dir_clicked)
         self._update_sort_dir_icon()
         row2_layout.addWidget(self._sort_dir_btn)
+
+        self._help_btn = QPushButton("?")
+        self._help_btn.setObjectName("sortDirBtn")
+        self._help_btn.setToolTip("Keyboard shortcuts (or press ? in the grid)")
+        self._help_btn.clicked.connect(lambda: self.tray.show_shortcuts())
+        row2_layout.addWidget(self._help_btn)
 
         right_layout.addWidget(row2)
 

@@ -6,6 +6,7 @@ import re
 from html import escape as _esc
 
 from ..core.card_state import build_state_badge
+from .sanitize import sanitize_card_html
 from .frames import (
     build_card_menu,
     build_flag_indicator,
@@ -48,6 +49,7 @@ def build_note_fields_table(fields: list[tuple[str, str]]) -> str:
     """Build an HTML table of note fields with field names as labels."""
     rows: list[str] = []
     for name, value in fields:
+        value = sanitize_card_html(value)  # read-only display of note fields
         plain = _HTML_STRIP_RE.sub("", value).strip()
         if not plain:
             rows.append(

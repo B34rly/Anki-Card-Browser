@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import json
 
+from conftest import addon_module
 from webview_harness import DomPage
+
+tray_mod = addon_module("tray.tray")
 
 
 def _detail_evals(tray):
@@ -89,6 +92,7 @@ def test_save_note_field_count_mismatch_is_refused(tray, fake_mw):
     note = col._test_notes["apple"]
     before = col.get_note(note.id).fields
 
+    tray._on_bridge_cmd(f"card_detail:{cids['apple']}")  # save binds to it
     payload = json.dumps({
         "nid": note.id, "unit": cids["apple"], "fields": ["only one"],
     })
@@ -252,3 +256,51 @@ def test_dom_escape_blurs_field_before_closing(qapp, tray, fake_mw):
         )
     finally:
         page.close()
+
+
+def test_save_note_refused_when_no_detail_open(tray, fake_mw):
+    """save_note binds to the open overlay: a payload arriving with nothing
+    open (e.g. from event-handler markup in a rendered note) is ignored."""
+    import json
+    col = fake_mw.col
+    cids = col._test_cids
+    note = col._test_notes["apple"]
+    before = col.get_note(note.id).fields
+
+    payload = json.dumps({"nid": note.id, "unit": cids["apple"],
+                          "fields": ["hacked", "hacked"]})
+    tray._on_bridge_cmd(f"save_note:{payload}")
+    assert col.get_note(note.id).fields == before
+
+
+def test_save_note_refused_for_nid_mismatch(tray, fake_mw):
+    """Even with a detail open, a payload naming a different note id than the
+    open unit's note is refused — no arbitrary-note overwrite."""
+    import json
+    col = fake_mw.col
+    cids = col._test_cids
+    banana = col._test_notes["banana"]
+    before = col.get_note(banana.id).fields
+
+    tray._on_bridge_cmd(f"card_detail:{cids['apple']}")  # apple is open
+    payload = json.dumps({"nid": banana.id, "unit": cids["apple"],
+                          "fields": ["x", "y"]})
+    tray._on_bridge_cmd(f"save_note:{payload}")
+    assert col.get_note(banana.id).fields == before
+
+
+def test_io_card_edit_pencil_avoids_inline_editor(tray, fake_mw, monkeypatch):
+    col = fake_mw.col
+    cid = col._test_cids["apple"]
+    tray._edit_target = "inline"
+    monkeypatch.setattr(tray_mod, "is_io_mid", lambda c, mid: True)
+
+    opened = []
+    import aqt
+    monkeypatch.setattr(aqt.dialogs, "open",
+                        lambda *a, **k: opened.append(a) or None)
+    tray._web.reset_log()
+    tray._on_bridge_cmd(f"edit_card:{cid}")
+    # IO note → Browser, not the inline field editor.
+    assert opened and opened[0][0] == "Browser"
+    assert "focusDetailFields()" not in tray._web.evals
