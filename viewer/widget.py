@@ -30,6 +30,8 @@ from .style import (
     _SVG_REFRESH,
     _SVG_UNDO,
     _SVG_REDO,
+    _SVG_GRID,
+    _SVG_TABLE,
     _SVG_ARROW_DOWN,
     _SVG_ARROW_UP,
     _svg_icon,
@@ -241,6 +243,12 @@ class CardBrowserWidget(QWidget):
         row2_layout.addWidget(chips_box)
         row2_layout.addStretch(1)
 
+        # Grid / table view toggle (persisted per collection)
+        self._view_btn = QToolButton()
+        self._view_btn.clicked.connect(self._on_view_toggled)
+        self._update_view_icon()
+        row2_layout.addWidget(self._view_btn)
+
         # Grid density (persisted per collection; applied live, no re-render)
         self._density_combo = QComboBox()
         self._density_combo.addItem("Compact", userData="compact")
@@ -294,6 +302,7 @@ class CardBrowserWidget(QWidget):
         self.tray.notetypes_updated.connect(self._on_notetypes_updated)
         self.tray.tag_filter_requested.connect(self._on_tag_filter_requested)
         self.tray.match_count_updated.connect(self._on_match_count)
+        self.tray.sort_requested.connect(self._on_sort_requested)
         self.tray.search_focus_requested.connect(self._focus_search)
         self.tray.clear_filters_requested.connect(self._clear_all_filters)
         right_layout.addWidget(self.tray, 1)
@@ -340,12 +349,20 @@ class CardBrowserWidget(QWidget):
                 self._density_combo.setCurrentIndex(idx)
                 self._density_combo.blockSignals(False)
             self.tray.set_density(density, persist=False)
+            self.tray.set_table_view(
+                self.tray.load_table_view(mw.col), persist=False
+            )
+            self._update_view_icon()
         prev = self._combo.currentData()
         self._combo.blockSignals(True)
         self._combo.clear()
+        # Deck id 0 = the synthetic whole-collection root.
+        self._combo.addItem("All decks", userData=0)
         for deck_id, name in get_top_level_decks():
             self._combo.addItem(name, userData=deck_id)
-        target = 0
+        # Default to the first real deck on a fresh open — "All decks" is a
+        # deliberate choice, not a surprise scan of the whole collection.
+        target = 1 if self._combo.count() > 1 else 0
         if prev is not None:
             idx = self._combo.findData(prev)
             if idx >= 0:
@@ -369,8 +386,10 @@ class CardBrowserWidget(QWidget):
         deck_name = self._combo.itemText(index)
 
         # Rebuild the sidebar tree (re-applying any active name filter —
-        # populate resets the tree to the saved expansion state).
-        self._deck_tree.populate(node, deck_name)
+        # populate resets the tree to the saved expansion state). Under the
+        # all-decks root the children are real top-level decks, so their
+        # names must not be prefixed with the pseudo-deck's label.
+        self._deck_tree.populate(node, "" if int(deck_id) == 0 else deck_name)
         if self._search.text().strip():
             self._deck_tree.filter(self._search.text())
 
@@ -453,6 +472,32 @@ class CardBrowserWidget(QWidget):
         self._repopulate_filter_combo(
             self._notetype_combo, "All notetypes", 0, pairs
         )
+
+    def _on_view_toggled(self) -> None:
+        self.tray.set_table_view(not self.tray.table_view)
+        self._update_view_icon()
+
+    def _update_view_icon(self) -> None:
+        """The toggle shows the view a click switches to."""
+        color = self.palette().windowText().color().name()
+        table = bool(getattr(self, "tray", None)) and self.tray.table_view
+        template = _SVG_GRID if table else _SVG_TABLE
+        self._view_btn.setIcon(_svg_icon(template.format(color=color)))
+        self._view_btn.setToolTip(
+            "Switch to grid view" if table else "Switch to table view"
+        )
+
+    def _on_sort_requested(self, key: str) -> None:
+        """A table column header click: set the sort, or flip direction."""
+        idx = self._sort_combo.findData(key)
+        if idx < 0:
+            return
+        if idx == self._sort_combo.currentIndex():
+            self._sort_ascending = not self._sort_ascending
+            self._update_sort_dir_icon()
+            self._apply_filters()
+        else:
+            self._sort_combo.setCurrentIndex(idx)  # triggers _apply_filters
 
     def _on_sidebar_drop(self, deck_id, cids: str) -> None:
         """Cards dragged from the grid and dropped on a sidebar deck row."""

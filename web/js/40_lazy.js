@@ -105,3 +105,45 @@ function initLazy() {
     });
 }
 initLazy();
+
+/* ── Deferred section bodies (huge trees) ──
+   Above SECTION_DEFER_LIMIT cards, Python ships every deck's card container
+   empty (.deck-cards.deferred, data-mount). When one nears the viewport we
+   request its contents; the mounted cards are the usual placeholders, so
+   they lazy-fill through the machinery above. */
+var _mountObserver = new IntersectionObserver(function(entries) {
+    entries.forEach(function(entry) {
+        if (!entry.isIntersecting) return;
+        _mountObserver.unobserve(entry.target);
+        _requestMount(entry.target);
+    });
+}, { rootMargin: '600px' });
+
+function _requestMount(el) {
+    if (typeof pycmd !== 'function') {  /* bridge still connecting — retry */
+        setTimeout(function() { _requestMount(el); }, 150);
+        return;
+    }
+    pycmd('mount_section:' + el.getAttribute('data-mount'));
+}
+
+function mountSection(did, html) {
+    var el = document.querySelector('.deck-cards.deferred[data-mount="' + did + '"]');
+    if (!el) return;
+    el.classList.remove('deferred');
+    el.removeAttribute('data-mount');
+    el.innerHTML = html;
+    layoutGrid(el);
+    layoutGridOnImages(el);
+    highlightMatches(el);
+    _reapplySelection(el);
+    _reapplyKbFocus(el);
+    initLazy();  /* observe the fresh placeholders (re-observing is a no-op) */
+}
+
+function initSectionMount() {
+    document.querySelectorAll('.deck-cards.deferred[data-mount]').forEach(function(el) {
+        _mountObserver.observe(el);
+    });
+}
+initSectionMount();

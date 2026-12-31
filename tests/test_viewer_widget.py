@@ -144,3 +144,20 @@ def test_density_combo_applies_and_survives_repopulate(widget, fake_mw):
     widget._populate_combo()  # e.g. a deck change — must keep the setting
     assert widget._density_combo.currentData() == "compact"
     assert widget.tray._density == "compact"
+
+
+def test_view_toggle_and_table_header_sort(widget, fake_mw):
+    widget._on_view_toggled()
+    assert widget.tray.table_view
+    assert 'class="card-table"' in widget.tray._web.page_html
+
+    # A header click on a new column selects it (ascending)…
+    widget.tray._on_bridge_cmd("sort:lapses")
+    assert widget._sort_combo.currentData() == "lapses"
+    assert widget._sort_ascending is True
+    # …and clicking the same column again flips the direction.
+    widget.tray._on_bridge_cmd("sort:lapses")
+    assert widget._sort_ascending is False
+
+    widget._on_view_toggled()
+    assert not widget.tray.table_view

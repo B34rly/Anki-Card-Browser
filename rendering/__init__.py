@@ -12,6 +12,7 @@ from .detail import (
     build_qa_content,
     build_revlog_table,
 )
+from .table import TABLE_ROW_LIMIT, build_card_table
 from .frames import (
     FLAG_COLORS,
     build_add_card_ghost,
@@ -34,8 +35,10 @@ from .notes import (
 
 __all__ = [
     "FLAG_COLORS",
+    "TABLE_ROW_LIMIT",
     "build_add_card_ghost",
     "build_card_menu",
+    "build_card_table",
     "build_detail_actions",
     "build_empty_state",
     "build_detail_html",

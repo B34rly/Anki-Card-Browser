@@ -19,12 +19,14 @@ from ..core.card_data import (
     get_cards_metadata,
     get_flags_for_cards,
     get_notetypes_for_cards,
+    get_subtree_cids,
     get_tags_for_cards,
     is_anki_query,
     notetype_names,
 )
 from ..rendering import (
     build_add_card_ghost,
+    build_card_table,
     build_empty_state,
     build_selection_bar,
     render_normal_card,
@@ -72,7 +74,7 @@ class RenderMixin:
         # kept current by set_collapsed saves) before building sections from it.
         self._collapsed_decks = self._load_collapsed(col)
 
-        all_cids = col.decks.cids(DeckId(root_node.deck_id), children=True)
+        all_cids = get_subtree_cids(col, root_node.deck_id)
 
         # Fetch metadata for the whole subtree ONCE and thread it through the
         # section/count builders. Every section's cids are a subset of
@@ -105,15 +107,36 @@ class RenderMixin:
         self._eager = (
             allowed is not None and len(visible) <= builder_mod.EAGER_RENDER_LIMIT
         )
+        # Above the defer limit, section bodies mount empty and fill on
+        # approach (mount_section) — huge trees (notably "All decks") never
+        # mount tens of thousands of placeholder divs at once. Targeted
+        # refreshes are disabled in this mode (the DOM they'd patch may not
+        # be mounted); full renders are cheap here since bodies are empty.
+        self._deferred = len(visible) > builder_mod.SECTION_DEFER_LIMIT
         ctx = RenderContext(
             col=col, meta=meta, today=today, filters=self._filters,
             allowed=allowed, eager=self._eager, collapsed=self._collapsed_decks,
+            deferred=self._deferred,
         )
         self.title = self._builder.title_text(
             col, root_name, visible, all_cids, meta, today
         )
 
-        root_own = col.decks.cids(DeckId(root_node.deck_id), children=False)
+        if self._table_view:
+            # Flat triage table: globally sorted rows straight from the
+            # metadata — no sections, no lazy machinery.
+            ordered = order_cids(visible, meta, today, self._filters)
+            deck_names = {d.id: d.name for d in col.decks.all_names_and_ids()}
+            body = build_card_table(
+                ordered, meta, today, deck_names,
+                self._filters.sort_key, self._filters.sort_reverse,
+            )
+            if self._filters.active and not visible:
+                body = build_empty_state(self._filters.search_text)
+            self._render_page(body, restore_scroll=True)
+            return
+
+        root_own = get_subtree_cids(col, root_node.deck_id, children=False)
         root_items = order_cids(
             [c for c in root_own if allowed is None or c in allowed],
             meta, today, self._filters,
@@ -122,12 +145,21 @@ class RenderMixin:
 
         child_sections = ""
         for child in root_node.children:
-            child_path = f"{root_name}::{child.name}"
+            # Under the all-decks root the children ARE the top-level decks —
+            # their labels shouldn't be prefixed with the pseudo-deck's name.
+            child_path = (
+                child.name if root_node.deck_id == 0
+                else f"{root_name}::{child.name}"
+            )
             child_sections += self._builder.build_section(
                 ctx, child, full_path=child_path, depth=0
             )
 
-        body = self._builder.build_root_header(root_node.deck_id)
+        # The all-decks root is synthetic — no deck to add cards/subdecks to.
+        body = (
+            self._builder.build_root_header(root_node.deck_id)
+            if root_node.deck_id else ""
+        )
         if root_cards:
             ghost = (
                 build_add_card_ghost(self._tree_root.deck_id)
@@ -257,7 +289,7 @@ class RenderMixin:
         """
         if self._tree_root is None:
             return
-        all_cids = col.decks.cids(DeckId(self._tree_root.deck_id), children=True)
+        all_cids = get_subtree_cids(col, self._tree_root.deck_id)
         if notes_changed:
             self.tags_updated.emit(get_tags_for_cards(col, all_cids))
             self.notetypes_updated.emit(get_notetypes_for_cards(col, all_cids))
@@ -268,7 +300,7 @@ class RenderMixin:
         """Update all section header counts without touching card content."""
         if self._tree_root is None:
             return
-        root_cids = col.decks.cids(DeckId(self._tree_root.deck_id), children=True)
+        root_cids = get_subtree_cids(col, self._tree_root.deck_id)
         meta = get_cards_metadata(col, root_cids)
         today = col.sched.today
         self._update_section_counts(col, self._tree_root, meta, today)
@@ -287,7 +319,7 @@ class RenderMixin:
         """Recalculate and update the header title with current card counts."""
         if self._tree_root is None:
             return
-        all_cids = col.decks.cids(DeckId(self._tree_root.deck_id), children=True)
+        all_cids = get_subtree_cids(col, self._tree_root.deck_id)
         # Metadata is needed for notes-mode counts and state/criteria filters.
         needs_meta = bool(
             self._builder.display_mode == "notes"
@@ -312,6 +344,8 @@ class RenderMixin:
         """Deck ids of the rendered tree (root plus all descendants)."""
         if self._tree_root is None:
             return []
+        if self._tree_root.deck_id == 0:  # the synthetic all-decks root
+            return [0] + [d.id for d in col.decks.all_names_and_ids()]
         try:
             return list(col.decks.deck_and_child_ids(DeckId(self._tree_root.deck_id)))
         except Exception:
@@ -362,6 +396,35 @@ class RenderMixin:
         return ancestors
 
     # ── Lazy-load / preview serving ──
+
+    def _on_mount_section(self, col, payload: str) -> None:
+        """Serve a deferred section body (the deck's own cards) on approach.
+
+        Filters are recomputed for just this deck's own cids — every filter
+        is a per-card predicate, so the result matches what the full-tree
+        pass would have allowed. Cards render as the usual placeholders and
+        lazy-fill from there.
+        """
+        try:
+            deck_id = int(payload)
+        except ValueError:
+            return
+        own_cids = col.decks.cids(DeckId(deck_id), children=False)
+        meta = get_cards_metadata(col, own_cids)
+        today = col.sched.today
+        allowed = compute_allowed(col, own_cids, meta, today, self._filters)
+        items = order_cids(
+            [c for c in own_cids if allowed is None or c in allowed],
+            meta, today, self._filters,
+        )
+        ctx = RenderContext(
+            col=col, meta=meta, today=today, filters=self._filters,
+            allowed=allowed, eager=False, collapsed=self._collapsed_decks,
+        )
+        html = self._builder.build_items(ctx, items) if items else ""
+        if allowed is None:
+            html += build_add_card_ghost(deck_id)
+        self._web.eval(f"mountSection({deck_id}, {json.dumps(html)})")
 
     def _on_lazy_load(self, col, payload: str) -> None:
         """Handle lazy_load bridge command: render requested cards and inject."""
