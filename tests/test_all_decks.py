@@ -71,6 +71,24 @@ def test_all_decks_section_labels_are_not_prefixed(widget, fake_mw):
     assert "All decks::" not in widget.tray._web.page_html
 
 
+def test_all_decks_refresh_section_not_prefixed(tray, fake_mw):
+    """A targeted section rebuild under the all-decks root must render the
+    deck's own name, not 'All decks::Deck' (regression: _find_node_context
+    seeded the pseudo-root name)."""
+    col = fake_mw.col
+    tray._tree_root = col.decks.deck_tree()  # synthetic all-decks root (id 0)
+    tray._tree_name = "All decks"
+    tray._render_deck_tree(emit_tags=False)
+
+    parent_did = col.decks.id_for_name("Parent")
+    tray._web.reset_log()
+    tray.refresh_section(parent_did)
+    section_html = "".join(tray._web.evals_matching("replaceSection("))
+    assert section_html  # the section was rebuilt
+    assert "All decks::" not in section_html
+    assert ">Parent<" in section_html
+
+
 # ── Deferred section mounting ──
 
 

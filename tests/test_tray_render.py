@@ -230,6 +230,22 @@ def test_clear_filters_bridge_emits_signal(tray, fake_mw):
     assert seen == [True]
 
 
+# ── empty-deck onboarding ──
+
+
+def test_empty_deck_shows_onboarding_state(tray, fake_mw):
+    col = fake_mw.col
+    col.decks.id("Empty Deck")  # a deck with no cards
+    tray.set_deck_tree(deck_node(col, "Empty Deck"), "Empty Deck")
+    html = tray._web.page_html
+    assert "No cards here yet" in html
+    assert "add_card" in html  # the (edit-only) CTA
+
+
+def test_nonempty_deck_has_no_onboarding_state(tray, fake_mw):
+    assert "No cards here yet" not in tray._web.page_html
+
+
 # ── page baking: _searchTerm and the empty state ──
 
 

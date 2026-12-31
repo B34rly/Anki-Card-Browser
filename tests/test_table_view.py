@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 
+from conftest import addon_module
 from webview_harness import DomPage
+
+tray_mod = addon_module("tray.tray")
 
 
 def test_table_view_renders_rows_from_metadata(tray, fake_mw):
@@ -106,3 +109,19 @@ def test_dom_table_rows_are_selectable_units(qapp, tray, fake_mw):
         )
     finally:
         page.close()
+
+
+def test_io_card_routed_to_readonly_detail_in_table(tray, fake_mw, monkeypatch):
+    col = fake_mw.col
+    cid = col._test_cids["apple"]
+    # Pretend apple's notetype is Image Occlusion.
+    monkeypatch.setattr(tray_mod, "is_io_mid", lambda c, mid: True)
+    tray.set_table_view(True, persist=False)
+
+    assert tray._card_is_io(col, cid) is True
+    tray._web.reset_log()
+    tray._on_bridge_cmd(f"card_detail:{cid}")
+    detail = "".join(tray._web.evals_matching("showCardDetail("))
+    # IO detail has no editable field section / save wiring.
+    assert "detail-fields" not in detail
+    assert "occlusion" in detail.lower()

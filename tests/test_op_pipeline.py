@@ -102,3 +102,17 @@ def test_external_delete_closes_open_detail(tray, fake_mw, monkeypatch):
 
     assert tray._open_detail is None
     assert tray._web.evals_matching("closeOverlay()")
+
+
+def test_table_mode_op_emits_filter_options(tray, fake_mw):
+    """In table mode ops full-render (emit_tags=False), so the op pipeline
+    must re-emit the toolbar dropdown options itself — regression: the
+    deferred/table branch used to skip _emit_filter_options."""
+    flags_seen = []
+    tray.flags_updated.connect(flags_seen.append)
+    tray.set_table_view(True, persist=False)
+    cid = fake_mw.col._test_cids["apple"]
+
+    tray._on_bridge_cmd(f"flag_2:{cid}")  # a card change
+    assert flags_seen, "flags dropdown not refreshed after a table-mode op"
+    assert 2 in flags_seen[-1]

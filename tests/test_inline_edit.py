@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import json
 
+from conftest import addon_module
 from webview_harness import DomPage
+
+tray_mod = addon_module("tray.tray")
 
 
 def _detail_evals(tray):
@@ -276,7 +279,6 @@ def test_save_note_refused_for_nid_mismatch(tray, fake_mw):
     import json
     col = fake_mw.col
     cids = col._test_cids
-    apple = col._test_notes["apple"]
     banana = col._test_notes["banana"]
     before = col.get_note(banana.id).fields
 
@@ -285,3 +287,20 @@ def test_save_note_refused_for_nid_mismatch(tray, fake_mw):
                           "fields": ["x", "y"]})
     tray._on_bridge_cmd(f"save_note:{payload}")
     assert col.get_note(banana.id).fields == before
+
+
+def test_io_card_edit_pencil_avoids_inline_editor(tray, fake_mw, monkeypatch):
+    col = fake_mw.col
+    cid = col._test_cids["apple"]
+    tray._edit_target = "inline"
+    monkeypatch.setattr(tray_mod, "is_io_mid", lambda c, mid: True)
+
+    opened = []
+    import aqt
+    monkeypatch.setattr(aqt.dialogs, "open",
+                        lambda *a, **k: opened.append(a) or None)
+    tray._web.reset_log()
+    tray._on_bridge_cmd(f"edit_card:{cid}")
+    # IO note → Browser, not the inline field editor.
+    assert opened and opened[0][0] == "Browser"
+    assert "focusDetailFields()" not in tray._web.evals
