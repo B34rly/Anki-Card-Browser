@@ -102,6 +102,7 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         self._filters = FilterState()
         self._tracker = ChangeTracker()
         self._edit_mode: bool = False
+        self._density: str = "comfortable"
         self._collapsed_decks: set[int] = set()
         self._open_detail: tuple[str, int] | None = None
         self._eager: bool = False
@@ -461,6 +462,8 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             target = actions.prompt_change_deck(self, col, cids)
             if target is not None:
                 actions.move_cards(self, col, cids, target)
+        elif action == "change_notetype":
+            actions.open_change_notetype(self, col, cids)
         else:
             actions.apply_scheduling_action(self, col, action, cids)
 
@@ -486,10 +489,51 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
             started = actions.prompt_tag_action(self, col, action, card_ids)
         elif action == "find_replace":
             started = actions.prompt_find_replace(self, col, card_ids)
+        elif action == "change_notetype":
+            # The dialog is async — we can't know whether it will be
+            # confirmed, so the selection stays put either way.
+            actions.open_change_notetype(self, col, card_ids)
+            started = False
         else:
             started = actions.apply_scheduling_action(self, col, action, card_ids)
         if started:
             self._web.eval("clearSelection()")
+
+    # ── Density ──
+
+    _DENSITY_KEY = "cardBrowser_density"
+    _DENSITIES = ("compact", "comfortable", "spacious")
+
+    @classmethod
+    def load_density(cls, col) -> str:
+        """The persisted grid density (falls back to comfortable)."""
+        try:
+            saved = col.get_config(cls._DENSITY_KEY, "comfortable")
+        except Exception:
+            saved = "comfortable"
+        return saved if saved in cls._DENSITIES else "comfortable"
+
+    def set_density(self, density: str, persist: bool = True) -> None:
+        """Switch the grid density live (body class + grid re-measure)."""
+        if density not in self._DENSITIES:
+            density = "comfortable"
+        if density == self._density:
+            return
+        self._density = density
+        if persist and mw.col is not None:
+            try:
+                mw.col.set_config(self._DENSITY_KEY, density)
+            except Exception:
+                pass
+        self._web.eval(f"setDensity({json.dumps(density)})")
+
+    def move_units_to_deck(self, deck_id: int, cids_str: str) -> None:
+        """Public entry for drops landing outside the page (the sidebar
+        tree): identical to an in-page drop on a section header."""
+        col = mw.col
+        if col is None:
+            return
+        self._on_move_cards(col, f"{deck_id}:{cids_str}")
 
     def _on_move_cards(self, col, payload: str) -> None:
         """Drag-and-drop: "<deck_id>:<cids>". Lead cids stand in for their

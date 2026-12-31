@@ -23,7 +23,12 @@ from ..core.card_data import (
     is_anki_query,
     notetype_names,
 )
-from ..rendering import build_empty_state, build_selection_bar, render_normal_card
+from ..rendering import (
+    build_add_card_ghost,
+    build_empty_state,
+    build_selection_bar,
+    render_normal_card,
+)
 from ..core.card_state import get_state_colors
 from . import builder as builder_mod
 from .assets import tray_css, tray_js
@@ -124,7 +129,11 @@ class RenderMixin:
 
         body = self._builder.build_root_header(root_node.deck_id)
         if root_cards:
-            body += f'<div class="deck-cards">{root_cards}</div>'
+            ghost = (
+                build_add_card_ghost(self._tree_root.deck_id)
+                if allowed is None else ""
+            )
+            body += f'<div class="deck-cards">{root_cards}{ghost}</div>'
         body += child_sections
         if self._filters.active and not visible:
             # Sections without hits are hidden entirely, so a zero-match
@@ -164,7 +173,8 @@ class RenderMixin:
             f'</div>'
             f"{build_selection_bar()}"
             f"<script>var _initialEditMode = {mode_js};"
-            f" var _searchTerm = {json.dumps(term)};</script>"
+            f" var _searchTerm = {json.dumps(term)};"
+            f" var _initialDensity = {json.dumps(self._density)};</script>"
             f"<script>{tray_js()}</script>",
             context=self,
         )

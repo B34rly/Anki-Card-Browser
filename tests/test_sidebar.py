@@ -70,3 +70,49 @@ def test_filter_expansion_is_temporary(qapp, fake_mw):
     assert not w._find_item(alpha_did).isExpanded()
     alpha_item = w._find_item(alpha_did)
     assert not alpha_item.isHidden()
+
+
+# ── card drops from the grid (via _DropTreeWidget) ──
+
+
+class _FakeMime:
+    def __init__(self, text):
+        self._text = text
+
+    def hasText(self):
+        return self._text is not None
+
+    def text(self):
+        return self._text or ""
+
+
+class _FakeDragEvent:
+    def __init__(self, text, in_app=True):
+        self._mime = _FakeMime(text)
+        self._src = object() if in_app else None
+
+    def source(self):
+        return self._src
+
+    def mimeData(self):
+        return self._mime
+
+
+def test_drop_accepts_only_in_app_cid_payloads(fake_mw):
+    w = _make_tree(fake_mw)
+    w.edit_mode = True
+    tree = w._tree
+    assert tree._drag_cids(_FakeDragEvent("123")) == "123"
+    assert tree._drag_cids(_FakeDragEvent("123,456")) == "123,456"
+    assert tree._drag_cids(_FakeDragEvent("hello")) is None
+    assert tree._drag_cids(_FakeDragEvent("123,")) is None
+    assert tree._drag_cids(_FakeDragEvent(None)) is None
+    # An external drag (no in-app source widget) is refused even with a
+    # numeric payload — a stray text drop must never move cards.
+    assert tree._drag_cids(_FakeDragEvent("123", in_app=False)) is None
+
+
+def test_drop_refused_in_view_mode(fake_mw):
+    w = _make_tree(fake_mw)
+    w.edit_mode = False
+    assert w._tree._drag_cids(_FakeDragEvent("123")) is None

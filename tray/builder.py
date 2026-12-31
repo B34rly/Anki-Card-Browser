@@ -27,6 +27,7 @@ from ..core.card_data import (
     is_io_mid,
 )
 from ..rendering import (
+    build_add_card_ghost,
     build_io_card_html,
     build_note_card_count,
     build_note_fields_table,
@@ -381,6 +382,10 @@ class PageBuilder:
         d = min(depth, 4)
         sc_html = self.state_counts_html(col, all_cids, ctx.meta, ctx.today)
 
+        # The quick-add slot at the grid's end (unfiltered views only — a
+        # filtered grid is a result list, not a place to grow the deck).
+        ghost = build_add_card_ghost(deck_id) if ctx.allowed is None else ""
+
         plus_menu = (
             f'<div class="plus-menu" id="plus-menu-{deck_id}">'
             f'<button onclick="plusAction(event,\'add_card\',{deck_id})">Add card…</button>'
@@ -406,7 +411,7 @@ class PageBuilder:
             f'</span>'
             f'</div>'
             f'<div class="deck-body{" collapsed" if collapsed else ""}" id="body-{deck_id}"{body_style}>'
-            f'<div class="deck-cards">{cards_html}</div>'
+            f'<div class="deck-cards">{cards_html}{ghost}</div>'
             f'{children_html}'
             f'</div>'
             f'</div>'

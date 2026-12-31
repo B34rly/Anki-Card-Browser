@@ -63,10 +63,25 @@ def build_selection_bar() -> str:
         f'{btn("change_deck", "Change deck…")}'
         f'{btn("add_tag", "Add tag…")}'
         f'{btn("find_replace", "Find & replace…")}'
+        f'{btn("change_notetype", "Change notetype…")}'
         f'{btn("delete", "Delete", " sel-danger", hint="Del")}'
         f'<button class="sel-btn sel-close" onclick="clearSelection()" '
         f'title="Clear selection">✕</button>'
         f'</div>'
+    )
+
+
+def build_add_card_ghost(deck_id: int) -> str:
+    """The edit-mode "+ Add card" slot at the end of a deck's card grid.
+
+    Opens Anki's Add Cards dialog pre-targeted at the deck (the add_card
+    bridge command the header "+" menu already uses). Hidden in view mode;
+    also serves as the empty-deck call to action.
+    """
+    return (
+        f'<button class="add-card-ghost" '
+        f'onclick="deckAction(event,\'add_card\',{deck_id})">'
+        f'<span class="add-card-ghost-plus">+</span> Add card</button>'
     )
 
 
@@ -191,6 +206,7 @@ def build_card_menu(
         f'<button onclick="cardAction(event,\'add_tag\',\'{cids_str}\')">Add tag…</button>'
         f'<button onclick="cardAction(event,\'remove_tag\',\'{cids_str}\')">Remove tag…</button>'
         f'<button onclick="cardAction(event,\'change_deck\',\'{cids_str}\')">Change deck…</button>'
+        f'<button onclick="cardAction(event,\'change_notetype\',\'{cids_str}\')">Change notetype…</button>'
         f'<hr class="card-menu-sep">'
         f'<button class="card-menu-danger edit-only" onclick="deleteCard(event,\'{cids_str}\')">{delete_label}{key_hint("Del")}</button>'
     )

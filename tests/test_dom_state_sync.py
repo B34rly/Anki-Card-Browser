@@ -163,3 +163,25 @@ def test_overlay_refresh_during_close_is_dropped(qapp, tray, fake_mw):
         assert page.run_js(f"_overlayId === {cids['banana']}")
     finally:
         page.close()
+
+
+def test_dom_set_density_swaps_body_class(qapp, tray, fake_mw):
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        assert not page.run_js(
+            "document.body.classList.contains('density-compact')"
+        )
+        page.run_js("setDensity('compact'); true")
+        assert page.run_js("document.body.classList.contains('density-compact')")
+        page.run_js("setDensity('spacious'); true")
+        assert page.run_js("document.body.classList.contains('density-spacious')")
+        assert not page.run_js(
+            "document.body.classList.contains('density-compact')"
+        )
+        page.run_js("setDensity('comfortable'); true")
+        assert not page.run_js(
+            "document.body.classList.contains('density-spacious')"
+        )
+    finally:
+        page.close()

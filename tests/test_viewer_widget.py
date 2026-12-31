@@ -121,3 +121,26 @@ def test_undo_buttons_track_undo_status(widget, fake_mw):
     widget.trigger_undo()
     assert widget._redo_btn.isEnabled()
     assert "Redo" in widget._redo_btn.toolTip()
+
+
+def test_sidebar_drop_moves_cards(widget, fake_mw):
+    """A drop on a sidebar deck row routes through the tray's move path
+    (same one as in-page drops, so dyn-deck refusal etc. apply)."""
+    from anki.cards import CardId
+
+    col = fake_mw.col
+    cid = col._test_cids["apple"]
+    beta_did = col.decks.id_for_name("Parent::Beta")
+    widget._deck_tree.cards_dropped.emit(beta_did, str(cid))
+    assert col.get_card(CardId(cid)).did == beta_did
+
+
+def test_density_combo_applies_and_survives_repopulate(widget, fake_mw):
+    idx = widget._density_combo.findData("compact")
+    widget._density_combo.setCurrentIndex(idx)
+    assert widget.tray._density == "compact"
+    assert fake_mw.col.get_config("cardBrowser_density") == "compact"
+
+    widget._populate_combo()  # e.g. a deck change — must keep the setting
+    assert widget._density_combo.currentData() == "compact"
+    assert widget.tray._density == "compact"

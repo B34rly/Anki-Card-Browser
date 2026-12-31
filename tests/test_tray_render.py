@@ -255,3 +255,33 @@ def test_normal_match_search_has_no_empty_state(tray, fake_mw):
     # The page's <style> block always defines the .empty-state CSS rule;
     # only the rendered <div class="empty-state"> marks a zero-match page.
     assert '<div class="empty-state">' not in tray._web.page_html
+
+
+# ── quick-add ghost + density ──
+
+
+def test_add_card_ghost_in_unfiltered_sections(tray, fake_mw):
+    html = tray._web.page_html
+    alpha_did = fake_mw.col.decks.id_for_name("Parent::Alpha")
+    assert 'class="add-card-ghost"' in html
+    assert f"'add_card',{alpha_did}" in html
+
+    # A filtered view is a result list — no quick-add slots there.
+    tray.set_filters(search_text="banana")
+    assert 'class="add-card-ghost"' not in tray._web.page_html
+
+
+def test_density_setting_persists_and_applies_live(tray, fake_mw):
+    tray.set_density("compact")
+    assert fake_mw.col.get_config("cardBrowser_density") == "compact"
+    assert any('setDensity("compact")' in e for e in tray._web.evals)
+    assert tray.load_density(fake_mw.col) == "compact"
+
+    tray.refresh_tree()
+    assert '_initialDensity = "compact"' in tray._web.page_html
+
+
+def test_density_rejects_unknown_values(tray, fake_mw):
+    tray.set_density("gigantic")
+    assert tray._density == "comfortable"
+    assert tray.load_density(fake_mw.col) == "comfortable"

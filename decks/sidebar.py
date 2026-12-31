@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from aqt import mw
 from aqt.qt import (
     QWidget,
@@ -24,6 +26,60 @@ from .ops import (
 # grid and vice versa).
 _SIDEBAR_COLLAPSE_KEY = "cardBrowser_sidebar_collapsed"
 
+# The tray's card drags carry their lead cids as comma-separated text.
+_DRAG_CIDS_RE = re.compile(r"^\d+(,\d+)*$")
+
+
+class _DropTreeWidget(QTreeWidget):
+    """QTreeWidget that accepts the tray's in-app card drags.
+
+    The grid's HTML5 drags re-enter Qt as native drags whose text/plain
+    payload is the lead cid list, so the sidebar is a natural drop target
+    for cross-tree moves. External drags (files, text from other apps) have
+    no in-app source widget and are refused outright.
+    """
+
+    def __init__(self, owner: "DeckTree"):
+        super().__init__()
+        self._owner = owner
+        self.setAcceptDrops(True)
+
+    def _drag_cids(self, evt) -> str | None:
+        """The dragged cid list, or None when this drop must be refused."""
+        if not self._owner.edit_mode:
+            return None
+        if evt.source() is None:  # not an in-app drag
+            return None
+        md = evt.mimeData()
+        if md is None or not md.hasText():
+            return None
+        text = md.text().strip()
+        return text if _DRAG_CIDS_RE.match(text) else None
+
+    def dragEnterEvent(self, evt):
+        if self._drag_cids(evt):
+            evt.acceptProposedAction()
+        else:
+            evt.ignore()
+
+    def dragMoveEvent(self, evt):
+        item = self.itemAt(evt.position().toPoint())
+        if item is None or not self._drag_cids(evt):
+            evt.ignore()
+            return
+        self.setCurrentItem(item)  # highlight the deck under the cursor
+        evt.acceptProposedAction()
+
+    def dropEvent(self, evt):
+        cids = self._drag_cids(evt)
+        item = self.itemAt(evt.position().toPoint())
+        deck_id = item.data(0, Qt.ItemDataRole.UserRole) if item else None
+        if not cids or deck_id is None:
+            evt.ignore()
+            return
+        evt.acceptProposedAction()
+        self._owner.cards_dropped.emit(int(deck_id), cids)
+
 
 class DeckTree(QWidget):
     """A collapsible tree view of subdecks. Emits `deck_selected` when clicked."""
@@ -34,6 +90,10 @@ class DeckTree(QWidget):
 
     # Emits when a subdeck is created via the context menu
     subdeck_created = pyqtSignal()
+
+    # Emits (deck_id, "cid,cid,…") when cards from the grid are dropped on
+    # a deck row (deck_id as object — Anki ids overflow C++ int)
+    cards_dropped = pyqtSignal(object, str)
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -47,7 +107,7 @@ class DeckTree(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self._tree = QTreeWidget()
+        self._tree = _DropTreeWidget(self)
         self._tree.setHeaderHidden(True)
         self._tree.setStyleSheet("""
             QTreeWidget {
