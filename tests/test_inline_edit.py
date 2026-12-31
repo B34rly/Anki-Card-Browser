@@ -13,7 +13,7 @@ import json
 from conftest import addon_module
 from webview_harness import DomPage
 
-tray_mod = addon_module("tray.tray")
+overlay_mod = addon_module("tray.detail_overlay")
 
 
 def _detail_evals(tray):
@@ -293,7 +293,7 @@ def test_io_card_edit_pencil_avoids_inline_editor(tray, fake_mw, monkeypatch):
     col = fake_mw.col
     cid = col._test_cids["apple"]
     tray._edit_target = "inline"
-    monkeypatch.setattr(tray_mod, "is_io_mid", lambda c, mid: True)
+    monkeypatch.setattr(overlay_mod, "is_io_mid", lambda c, mid: True)
 
     opened = []
     import aqt

@@ -55,8 +55,11 @@ Responsibilities*.
   mutations shared by the sidebar and the tray's header menus), `sidebar.py`
   (the `DeckTree` widget).
 - **`tray/`** — the card tray webview and the Python↔JS bridge. `tray.py` owns
-  the widget and bridge dispatch; `render.py` / `refresh.py` are its two mixins
-  (full renders vs. targeted updates); `builder.py` turns collection data into
+  the widget, the refresh pipeline and bridge dispatch; its mixins each hold
+  one concern: `render.py` / `refresh.py` (full renders vs. targeted updates),
+  `view_prefs.py` (persisted collapse / table / density), `detail_overlay.py`
+  (the overlay and inline editor), `deck_commands.py` and `card_commands.py`
+  (bridge command handlers). `builder.py` turns collection data into
   HTML; `details.py` builds the detail-overlay data; `actions.py` holds the
   mutations; `filters.py`, `sync.py`, `assets.py`, `webview.py` are focused
   helpers. Start with `tray/tray.py`'s module docstring — it documents the
@@ -79,12 +82,14 @@ Responsibilities*.
 | Change webview interactions/behavior   | `web/js/*.js`                       |
 | Change card state logic or colors      | `core/card_state.py`                |
 | Change how cards are rendered as HTML  | `rendering/frames.py` / `io_cards.py` / `notes.py` |
-| Change the detail overlay              | `rendering/detail.py`, `tray/details.py` |
+| Change the detail overlay              | `rendering/detail.py`, `tray/details.py`, `tray/detail_overlay.py` |
 | Change note grouping / summaries       | `core/note_grouping.py`             |
 | Change SQL queries or IO parsing       | `core/card_data.py`                 |
 | Change bridge dispatch / full renders  | `tray/tray.py`, `tray/render.py`    |
 | Change targeted refresh / drag-drop / bulk-move logic | `tray/refresh.py`    |
 | Change scheduling/tag/deck mutations   | `tray/actions.py`                   |
+| Change how a card or deck bridge command is handled | `tray/card_commands.py`, `tray/deck_commands.py` |
+| Change a persisted view preference     | `tray/view_prefs.py`                |
 | Change filter/sort behavior            | `tray/filters.py`                   |
 | Change external-change detection       | `tray/sync.py`                      |
 | Change the window layout / toolbar / hosts | `viewer/widget.py`, `viewer/hosts.py` |
@@ -104,7 +109,8 @@ Responsibilities*.
    `pycmd('your_action:payload')` — reuse `cardAction`/`selectionAction` where
    possible so it works from the card menu, the detail overlay, and the
    multiselect bar for free.
-3. Handle it in `tray/tray.py`'s `_on_bridge_cmd()` / `_BRIDGE` table, or add it
+3. Add a handler to `tray/card_commands.py` and register it in the `_BRIDGE`
+   table in `tray/tray.py`, or add it
    to `CARD_ACTIONS` in `tray/actions.py` if it's a plain scheduling action, and
    do a targeted DOM update where possible so scroll is preserved (see
    ARCHITECTURE.md's *Refresh Strategy*).
@@ -113,9 +119,10 @@ Responsibilities*.
 
 1. Add a button/menu item to the deck header HTML in `tray/builder.py`
    (`build_section` / `build_root_header`).
-2. `deckAction` / `plusAction` in `web/js/30_sections.js` already forward
+2. `deckAction` (`web/js/20_overlay.js`) / `plusAction` already forward
    `pycmd`.
-3. Handle it in `tray/tray.py`'s `_on_bridge_cmd()`.
+3. Add a handler to `tray/deck_commands.py` and register it in the `_BRIDGE`
+   table in `tray/tray.py`.
 
 ### Adding a new card state
 

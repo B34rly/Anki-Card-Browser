@@ -7,7 +7,7 @@ import json
 from conftest import addon_module
 from webview_harness import DomPage
 
-tray_mod = addon_module("tray.tray")
+overlay_mod = addon_module("tray.detail_overlay")
 
 
 def test_table_view_renders_rows_from_metadata(tray, fake_mw):
@@ -115,7 +115,7 @@ def test_io_card_routed_to_readonly_detail_in_table(tray, fake_mw, monkeypatch):
     col = fake_mw.col
     cid = col._test_cids["apple"]
     # Pretend apple's notetype is Image Occlusion.
-    monkeypatch.setattr(tray_mod, "is_io_mid", lambda c, mid: True)
+    monkeypatch.setattr(overlay_mod, "is_io_mid", lambda c, mid: True)
     tray.set_table_view(True, persist=False)
 
     assert tray._card_is_io(col, cid) is True
