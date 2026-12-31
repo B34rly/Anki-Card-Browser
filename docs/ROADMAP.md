@@ -7,7 +7,7 @@ UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day
 
 > **Shipped since (Aug 2026 batch):** table view, keyboard navigation + `?`
 > cheat-sheet + key-hint badges, undo/redo buttons, find & replace, change
-> notetype, sidebar drag-drop, quick-add slots, density control, "All decks"
+> notetype, sidebar drag-drop, density control, "All decks"
 > whole-collection scope with deferred section mounting, and a pre-release
 > hardening pass (card-HTML sanitizer, `save_note` binding, table/deferred
 > edge-case fixes, sticky-header fix, empty-deck onboarding). Line items below
@@ -67,8 +67,10 @@ UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day
   units, Enter opens detail, Space toggles selection, `s`/`b`/`1–7` act on the
   focused unit, `/` focuses search. Power users live in Browse because of
   keyboard speed; this is how the grid competes.
-- **Quick add-card slot** [S] — an "+ Add card" ghost frame at the end of each
-  deck section (edit mode) opening Add Cards pre-targeted at that deck.
+- **Quick add-card slot** [REMOVED 2026-08-22] — shipped as a ghost frame at
+  the end of each deck section, then removed by owner request: it cluttered
+  every grid and duplicated the header "+" menu's Add card action, which
+  remains the way to add pre-targeted at a deck.
 - **Density control** [S] — compact/comfortable/spacious (CSS var for gap +
   base font, persisted).
 - **Search history** [DONE 2026-07-07] — committed queries (Enter/focus-out)

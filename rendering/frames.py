@@ -72,20 +72,6 @@ def build_selection_bar() -> str:
     )
 
 
-def build_add_card_ghost(deck_id: int) -> str:
-    """The edit-mode "+ Add card" slot at the end of a deck's card grid.
-
-    Opens Anki's Add Cards dialog pre-targeted at the deck (the add_card
-    bridge command the header "+" menu already uses). Hidden in view mode;
-    also serves as the empty-deck call to action.
-    """
-    return (
-        f'<button class="add-card-ghost" '
-        f'onclick="deckAction(event,\'add_card\',{deck_id})">'
-        f'<span class="add-card-ghost-plus">+</span> Add card</button>'
-    )
-
-
 def build_empty_deck_state(add_deck_id: int | None = None) -> str:
     """Onboarding notice for a deck (or whole collection) with no cards.
 

@@ -27,7 +27,6 @@ from ..core.card_data import (
     is_io_mid,
 )
 from ..rendering import (
-    build_add_card_ghost,
     build_io_card_html,
     build_note_card_count,
     build_note_fields_table,
@@ -394,19 +393,14 @@ class PageBuilder:
         d = min(depth, 4)
         sc_html = self.state_counts_html(col, all_cids, ctx.meta, ctx.today)
 
-        # The quick-add slot at the grid's end (unfiltered views only — a
-        # filtered grid is a result list, not a place to grow the deck).
-        ghost = build_add_card_ghost(deck_id) if ctx.allowed is None else ""
-
         # Deferred mode: the body ships empty (data-mount) and is filled by
         # mount_section when it nears the viewport.
         if ctx.deferred and own_items:
             cards_container = (
-                f'<div class="deck-cards deferred" data-mount="{deck_id}">'
-                f"{ghost}</div>"
+                f'<div class="deck-cards deferred" data-mount="{deck_id}"></div>'
             )
         else:
-            cards_container = f'<div class="deck-cards">{cards_html}{ghost}</div>'
+            cards_container = f'<div class="deck-cards">{cards_html}</div>'
 
         plus_menu = (
             f'<div class="plus-menu" id="plus-menu-{deck_id}">'

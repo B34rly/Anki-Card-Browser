@@ -25,7 +25,6 @@ from ..core.card_data import (
     notetype_names,
 )
 from ..rendering import (
-    build_add_card_ghost,
     build_card_table,
     build_empty_deck_state,
     build_empty_state,
@@ -163,11 +162,7 @@ class RenderMixin:
             if root_node.deck_id else ""
         )
         if root_cards:
-            ghost = (
-                build_add_card_ghost(self._tree_root.deck_id)
-                if allowed is None else ""
-            )
-            body += f'<div class="deck-cards">{root_cards}{ghost}</div>'
+            body += f'<div class="deck-cards">{root_cards}</div>'
         body += child_sections
         if self._filters.active and not visible:
             # Sections without hits are hidden entirely, so a zero-match
@@ -440,8 +435,6 @@ class RenderMixin:
             allowed=allowed, eager=False, collapsed=self._collapsed_decks,
         )
         html = self._builder.build_items(ctx, items) if items else ""
-        if allowed is None:
-            html += build_add_card_ghost(deck_id)
         self._web.eval(f"mountSection({deck_id}, {json.dumps(html)})")
 
     def _on_lazy_load(self, col, payload: str) -> None:

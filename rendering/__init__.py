@@ -16,7 +16,6 @@ from .sanitize import sanitize_card_html
 from .table import TABLE_ROW_LIMIT, build_card_table
 from .frames import (
     FLAG_COLORS,
-    build_add_card_ghost,
     build_card_menu,
     build_empty_state,
     build_empty_deck_state,
@@ -39,7 +38,6 @@ __all__ = [
     "FLAG_COLORS",
     "TABLE_ROW_LIMIT",
     "sanitize_card_html",
-    "build_add_card_ghost",
     "build_card_menu",
     "build_card_table",
     "build_detail_actions",
