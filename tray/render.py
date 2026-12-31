@@ -31,6 +31,7 @@ from ..rendering import (
     build_empty_state,
     build_selection_bar,
     render_normal_card,
+    sanitize_card_html,
 )
 from ..core.card_state import get_state_colors
 from . import builder as builder_mod
@@ -469,8 +470,12 @@ class RenderMixin:
 
     def _on_preview_card(self, col, payload: str) -> None:
         """Render a single card's answer for the overlay's preview area."""
-        card = col.get_card(CardId(int(payload.strip())))
-        self._web.eval(f"fillCardPreview({json.dumps(card.answer())})")
+        try:
+            card = col.get_card(CardId(int(payload.strip())))
+        except Exception:
+            return  # the card vanished between render and preview request
+        answer = sanitize_card_html(card.answer())
+        self._web.eval(f"fillCardPreview({json.dumps(answer)})")
 
     def scroll_to_deck(self, deck_id: int) -> None:
         """Scroll the webview to a specific deck section."""

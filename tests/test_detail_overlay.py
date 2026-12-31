@@ -162,3 +162,17 @@ def test_dom_click_card_opens_detail(qapp, tray, fake_mw, tmp_path):
         page.screenshot("/tmp/card_browser_detail_overlay.png")
     finally:
         page.close()
+
+
+def test_preview_card_answer_is_sanitized(tray, fake_mw):
+    """The overlay preview feeds innerHTML like every other display path, so
+    it must scrub card HTML too."""
+    col = fake_mw.col
+    note = col._test_notes["apple"]
+    note["Back"] = '<img src=x onerror="pycmd(\'forget:1\')">safe text'
+    col.update_note(note)
+    tray._web.reset_log()
+    tray._on_bridge_cmd(f"preview_card:{col._test_cids['apple']}")
+    evals = "".join(tray._web.evals_matching("fillCardPreview("))
+    assert "safe text" in evals
+    assert "onerror" not in evals

@@ -33,6 +33,27 @@ def test_neutralises_javascript_urls():
     assert "javascript:" not in out.lower()
 
 
+def test_neutralises_obfuscated_javascript_urls():
+    # Browsers entity-decode attribute values and ignore control chars /
+    # whitespace inside the scheme — the literal spelling isn't enough.
+    for href in (
+        "&#106;avascript:pycmd('x')",   # entity-encoded 'j'
+        "java\tscript:pycmd('x')",       # tab inside the scheme
+        "\njavascript:pycmd('x')",       # leading whitespace
+        "JaVaScRiPt:pycmd('x')",         # case games
+    ):
+        out = sanitize(f'<a href="{href}">t</a>')
+        assert "pycmd" not in out, href
+    # formaction submits a form to an arbitrary URL — same treatment.
+    out = sanitize('<button formaction="javascript:pycmd(\'x\')">go</button>')
+    assert "pycmd" not in out
+
+
+def test_keeps_ordinary_urls_intact():
+    html = '<a href="https://example.com/a?b=1">link</a> <img src="pic.jpg">'
+    assert sanitize(html) == html
+
+
 def test_keeps_ordinary_markup_and_styling():
     html = ('<div class="x" style="color:red"><b>bold</b> '
             '<img src="paste-123.jpg"> <span>tag</span></div>')
@@ -44,9 +65,30 @@ def test_handles_plain_text_and_empty():
     assert sanitize("") == ""
 
 
-def test_does_not_touch_ordinary_on_prefixed_words():
-    # "on" only strips when it's an attribute (space, on<letters>, =).
-    assert sanitize("<p>one online lesson</p>") == "<p>one online lesson</p>"
+def test_strips_event_handlers_without_a_whitespace_separator():
+    # Browsers start a new attribute after a closing quote or a "/" too.
+    out = sanitize('<img src="x"onerror=pycmd(1)>')
+    assert "onerror" not in out
+    assert 'src="x"' in out
+    assert "onload" not in sanitize("<svg/onload=pycmd(1)></svg>")
+
+
+def test_unterminated_tag_cannot_swallow_the_markup_after_it():
+    # The caller concatenates more HTML after the card's, whose next ">"
+    # would otherwise complete this tag with its handler intact.
+    out = sanitize("<b>x</b><img src=x data-a=pycmd(1)")
+    assert "<img" not in out
+    assert "<b>x</b>" in out
+
+
+def test_does_not_touch_text_that_looks_like_a_handler():
+    for html in ("<p>one online lesson</p>", "<p>which one = 1?</p>"):
+        assert sanitize(html) == html
+
+
+def test_keeps_text_entities_and_style_rules():
+    html = "<style>.a > .b { color: red }</style><b>a &lt; b &amp; c</b>"
+    assert sanitize(html) == html
 
 
 def test_rendered_card_content_is_sanitized(sample_col):
