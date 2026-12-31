@@ -5,6 +5,21 @@ localized drag-drop, and detail-overlay work. Organised as: missing features,
 UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day),
 [M]edium (1–2 days), [L]arge.
 
+> **Shipped since (Aug 2026 batch):** table view, keyboard navigation + `?`
+> cheat-sheet + key-hint badges, undo/redo buttons, find & replace, change
+> notetype, sidebar drag-drop, quick-add slots, density control, "All decks"
+> whole-collection scope with deferred section mounting, and a pre-release
+> hardening pass (card-HTML sanitizer, `save_note` binding, table/deferred
+> edge-case fixes, sticky-header fix, empty-deck onboarding). Line items below
+> that describe these still read as originally written; treat the banner as the
+> source of truth for what's done.
+>
+> **Still genuinely open:** window+embedded double-instantiation guard, a config
+> dialog (`setConfigAction`), persist last deck + scroll across restarts, and
+> the UI-polish list in §3. Known perf ceilings on very large collections:
+> content search and per-op refresh in table/"All decks" run on the main
+> thread (a `QueryOp`/targeted-refresh pass is the future fix).
+
 ---
 
 ## 1 · Missing features
@@ -33,10 +48,12 @@ UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day
   revlog; we already have the stats grid. One `revlog` query + a small table
   ("when · rating · interval · ease · time taken"). High value for the "cards
   as objects you inspect" story.
-- **Notetype filter** [S] — a dropdown next to the tag filter (the metadata
-  fetch already carries `mid`).
+- **Notetype filter** [DONE 2026-07-07] — a dropdown in the advanced panel
+  (criteria key `notetype`, populated via the tray's `notetypes_updated`
+  signal, removable chip like the others).
 - **Select all** [DONE 2026-07-07] — Ctrl+A selects all rendered units in view
-  (respects filters); placeholders participate in selection too.
+  (respects filters); placeholders participate in selection too. Units inside
+  collapsed sections are skipped (owner request, same day).
 - **Drag onto the sidebar** [M] — the HTML5 drag is a native Qt drag carrying
   `text/plain` cids, so `DeckTree` can accept drops directly
   (`dragEnterEvent`/`dropEvent` on the QTreeWidget → the existing
@@ -54,7 +71,9 @@ UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day
   deck section (edit mode) opening Add Cards pre-targeted at that deck.
 - **Density control** [S] — compact/comfortable/spacious (CSS var for gap +
   base font, persisted).
-- **Search history** [S] — last N queries in a dropdown under the search box.
+- **Search history** [DONE 2026-07-07] — committed queries (Enter/focus-out)
+  persist per collection (max 12); they feed the search box's completer and a
+  Recent section in the ☆ menu.
 
 ## 2 · UX improvements
 
@@ -65,13 +84,16 @@ UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day
 - **Visible undo** [M] — an Undo button/shortcut in the browser (calls
   `mw.undo()`); the existing external-change pipeline already repaints after
   undo. Best delivered via the CollectionOp migration (§5) so labels are right.
-- **Empty & loading states** [S] — empty decks show a friendly "No cards —
-  add one" CTA; placeholders get a shimmer instead of a static badge.
+- **Empty & loading states** [S, partially done 2026-07-07] — a zero-match
+  filter now shows an in-page empty state with a "Clear all filters" button
+  (`rendering.build_empty_state`). Still open: empty decks' "No cards — add
+  one" CTA; placeholder shimmer instead of a static badge.
 - **Active filters as removable chips** [DONE 2026-07-07] — replace the text summary in
   row 2 with chips (`Tag: baking ✕`, `Ease ≤ 200 % ✕`); one click removes one
   filter. Much clearer than the current summary string + buried panel.
-- **Search result count near the box** [S] — "17 matches" inline; the title
-  carries it today but it's at the other end of the screen.
+- **Search result count near the box** [DONE 2026-07-07] — "17 matches" label
+  beside the search box (`match_count_updated` signal), visible only while
+  filtering; kept in step by targeted refreshes via `_update_title`.
 - **Collapse/expand all** [DONE 2026-07-07] — toolbar buttons, persisted per tree.
 - **Bottom padding when the selection bar is open** [DONE 2026-07-07].
 - **Persist last deck + scroll across restarts** [S] — save to collection
@@ -107,8 +129,7 @@ UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day
 
 ## 4 · Code risks — reloading / staleness / correctness
 
-(From a dedicated audit pass; see also the accepted-issues list in
-HANDOFF.md.)
+(From a dedicated audit pass.)
 
 - **Tag/flag dropdowns go stale after our own edits** [FIXED 2026-07-07] — `emit_tags`
   fires only on deck change, so adding a tag via the menu/bulk bar doesn't
@@ -218,9 +239,9 @@ fixes and should ship as one "state-sync batch" before new features.
   `pytest tests/ -q` (offscreen works headless),
   `pyflakes`/`ruff`, `node --check web/js/*.js`. The suite is already
   CI-shaped (hard-exit handles the WebEngine teardown).
-- **Release packaging** [S] — a `make dist` that zips into `.ankiaddon`
-  (excluding tests/docs/HANDOFF), README screenshots for the AnkiWeb page,
-  delete HANDOFF.md before publishing.
+- **Release packaging** [DONE] — `make dist` zips the runtime files into
+  `build/card-browser.ankiaddon` (tests/docs excluded); `manifest.json`
+  makes it installable via File > Import.
 - **Typing** [M] — the collaborators (`PageBuilder`, `ChangeTracker`,
   `FilterState`) have clean seams now; add real type hints + mypy on core/
   and tray/ gradually.

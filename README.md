@@ -1,72 +1,141 @@
 # Card Browser for Anki
 
-A visual card browser add-on for Anki that lets you see all your cards at a glance — organized by deck, displayed as a responsive grid, with full support for Image Occlusion notes.
+A visual card browser for Anki. See all your cards at a glance — laid out as a
+responsive grid organised by deck, or as a flat sortable table for triage —
+with inline editing, bulk actions, keyboard navigation, and full Image
+Occlusion support.
+
+It runs inside Anki's main window (or as a separate window) and stays in sync
+with everything else: edits from Anki's own Browser, Add Cards, sync, undo, or
+other add-ons show up automatically without a full reload.
 
 ## Features
 
-- **Visual card grid** — Cards render in a responsive grid. Tall cards automatically span extra columns so wide content (images, tables) gets the room it needs.
-- **Deck tree sidebar** — A collapsible tree mirrors your subdeck hierarchy. Click any subdeck to scroll straight to its section. Collapsed sections are remembered across restarts.
-- **Scroll-spy sync** — As you scroll through cards, the sidebar highlights the deck you're looking at; scroll position is preserved across filtering and refreshes.
-- **Always in sync** — Changes made elsewhere (Anki's Browser, Add Cards, undo, sync, other add-ons) appear automatically: the affected cards refresh in place, without a full reload or losing your scroll position.
-- **Cards or notes display** — View each card individually, or group cards by their parent note with a compact field table and per-card state breakdown (`display_mode` config).
-- **Image Occlusion support** — IO notes are grouped into a single card with all mask shapes overlaid on the original image. Suspended occlusions are greyed.
-- **Filter, search & sort** — Live content search, state filter chips (New / Learning / Due / Upcoming / Suspended), an advanced panel (tag, flag, ease / interval / lapse / review ranges), and 10 sort modes.
-- **Card state indicators** — Each card shows a coloured state badge and countdown; deck headers show live `N / L / U / D` counts.
-- **View / Edit mode** — Toggle between a clean read-only view and an edit mode that exposes card and deck actions. Opens in Edit mode by default (configurable).
-- **Card inspector** — Click any card for a full detail overlay: Q/A toggle, action bar, stats grid, review history, and ←/→ navigation between cards. Escape closes; chrome stays pinned while long content scrolls.
-- **Inline editing** — Edit note fields right in the inspector (✎ Edit): every field is directly editable, Ctrl+Enter saves through Anki's undo system, and the grid refreshes in place. The `edit_target` config decides whether the card-frame pencils also edit inline or open Anki's Browser.
-- **Card actions** (edit mode) — A per-card/group 3-dot menu with flag (1–7 + clear), add / remove tag, change deck, set due date, suspend / unsuspend, bury / unbury, forget, reposition, review now, and delete. Every action shows an in-page toast and is undoable with Ctrl+Z. Flagged cards show a coloured dot; buried cards are dimmed.
-- **Multiselect & bulk actions** — Ctrl/Cmd-click (or Ctrl+A for all, Shift-click for ranges) selects cards; a bottom bar applies flags, suspend, bury, change deck, tags, or delete to the whole selection.
-- **Drag & drop** — Drag cards (or whole selections and note groups) onto any deck header to move them — the card slides into its new section with no page flash.
-- **Deck actions** (edit mode) — Review due cards, force-review all (with confirmation), add cards, add child / sibling subdecks, rename decks, and delete empty decks. Available from both the sidebar right-click menu and each deck header's **+** menu. Collapse/expand-all buttons in the toolbar.
-- **Saved searches & filter chips** — Star a query to save it by name; active advanced filters show as removable chips. Tag pills on cards are click-to-filter.
-- **Embedded or windowed** — Open inline in Anki's main window (default) or as a separate floating window (`mode` config).
-- **Light & dark mode** — Fully palette-aware styling for both the Qt widgets and the web view.
+**Two ways to look at your cards**
+
+- **Grid view** — every card is a card. Tall cards automatically span extra
+  columns so images and tables get the room they need. Choose Compact,
+  Comfortable, or Spacious density.
+- **Table view** — a flat, globally sortable list for triage: front, deck,
+  due, ease, interval, lapses, reviews. Click a column header to sort by it
+  (again to reverse). Answers questions the grid can't, like "the worst lapse
+  counts across my whole collection".
+- **Cards or notes** — show each card individually, or group cards by their
+  parent note with a field table and a per-card state breakdown.
+
+**Find what you need**
+
+- **Content search** — plain text does a case-insensitive search of card
+  content; a query using a known keyword (`tag:leech`, `is:due`, `flag:1`,
+  `prop:ivl>=10`, `added:7`, …) runs through Anki's own search syntax. Matches
+  are highlighted in the cards, with a live "N matches" count.
+- **"All decks" scope** — browse and search your entire collection at once, or
+  drill into a single top-level deck. Huge collections stay responsive: section
+  bodies load as you scroll to them.
+- **State filter chips** — New · Learning · Due · Upcoming · Suspended · Buried.
+- **Advanced filters** — tag, flag, notetype, and ease / interval / lapse /
+  review ranges. Active filters show as removable chips; a zero-match search
+  offers a one-click "Clear all filters".
+- **Saved searches & history** — star a query to save it by name; recent
+  queries feed an autocomplete and a Recent menu.
+- **Deck tree sidebar** — a collapsible tree of your subdecks; click one to
+  jump to it, and it highlights as you scroll. Collapse state is remembered.
+
+**Edit and act on cards, without leaving**
+
+- **Inline editing** — click any card for a full inspector: Q/A toggle, stats,
+  review history, and directly-editable fields. Ctrl+Enter saves through
+  Anki's undo system; the grid updates in place.
+- **Card actions** — flag (1–7), suspend/unsuspend, bury/unbury, forget,
+  reschedule, set due date, reposition, review now, add/remove tag, change
+  deck, change notetype, and delete — from a per-card menu or the inspector.
+  Every action shows a toast and is undoable with Ctrl+Z.
+- **Multiselect & bulk actions** — Ctrl/Cmd-click, Shift-click for ranges, or
+  Ctrl+A for everything in view; a bottom bar applies flags, suspend, bury,
+  change deck, add tag, find & replace, change notetype, or delete to the whole
+  selection.
+- **Find & replace** across the selected notes (with field scoping, regex, and
+  match-case), through Anki's own operation.
+- **Drag & drop** — drag cards (or a whole selection, or note groups) onto a
+  deck header or onto the sidebar tree to move them.
+- **Undo / Redo** buttons that show what they'll undo ("Undo Suspend"), plus
+  the usual Ctrl+Z / Ctrl+Shift+Z.
+- **Deck actions** — review due, force-review all (confirmed), add cards,
+  add/rename/delete subdecks, and a quick "+ Add card" slot at the end of each
+  deck.
+
+**Made to be fast**
+
+- **Keyboard-first** — arrows move a focus ring, Enter opens the inspector,
+  Space selects, and single keys act (`s` suspend, `b` bury, `1–7` flag, `e`
+  edit, `Del` delete). `Ctrl+F` or `/` jumps to search. Press `?` (or the
+  toolbar button) for the full cheat-sheet.
+- **Image Occlusion** — IO notes render as one card with every mask overlaid on
+  the image; suspended occlusions are greyed.
+- **Light & dark** — palette-aware styling throughout, for both the native
+  controls and the card grid.
 
 ## Installation
 
-Copy or symlink this folder into your Anki add-ons directory:
+**From AnkiWeb (recommended)** — in Anki: **Tools → Add-ons → Get Add-ons…**
+and paste the add-on code from the AnkiWeb page. Restart Anki.
 
-```
-~/.local/share/Anki2/addons21/card-browser
-```
+**From a packaged file** — download the `.ankiaddon` from the
+[releases](https://github.com/B34rly/card-browser/releases), then in Anki:
+**Tools → Add-ons → Install from file…** and pick it. Restart Anki.
 
-Restart Anki. A **Cards** button appears in the top toolbar.
+**From source** — copy or symlink this folder into your Anki add-ons directory
+and restart Anki:
+
+| OS | Add-ons directory |
+|----|-------------------|
+| Linux | `~/.local/share/Anki2/addons21/` |
+| Windows | `%APPDATA%\Anki2\addons21\` |
+| macOS | `~/Library/Application Support/Anki2/addons21/` |
+
+A **Cards** button appears in Anki's top toolbar.
 
 ## Usage
 
-1. Click **Cards** in Anki's top toolbar to open the Card Browser.
-2. Select a top-level deck from the dropdown.
-3. Browse cards in the grid. Click a subdeck in the sidebar to jump to it, or use the search / filter / sort toolbar to narrow what's shown.
-4. Use the view/edit toggle (next to the subdeck search) to switch between View and Edit mode.
+1. Click **Cards** in the top toolbar.
+2. Pick a deck (or **All decks**) from the dropdown.
+3. Browse the grid, or switch to table view. Search, filter, and sort from the
+   toolbar; click a subdeck in the sidebar to jump to it.
+4. Toggle **View / Edit** mode with the eye/pencil button (next to the deck
+   filter). Edit mode exposes card and deck actions, multiselect, and drag-drop.
+5. In embedded mode, click any other toolbar button (Decks, Add, Browse…) to
+   return to Anki.
+
+Press `?` any time for the keyboard shortcuts.
 
 ## Configuration
 
-Open **Tools → Add-ons → Card Browser → Config**. See [`config.md`](config.md) for details.
+**Tools → Add-ons → Card Browser → Config.** See [`config.md`](config.md) for
+the full description.
 
 | Key | Default | Effect |
 |-----|---------|--------|
-| `mode` | `"embedded"` | `"embedded"` (inline in the main window) or `"window"` (separate floating window). Restart to apply. |
-| `display_mode` | `"cards"` | `"cards"` (each card) or `"notes"` (group cards by note). Restart to apply. |
-| `default_edit_mode` | `true` | Open in Edit mode (`true`) or View mode (`false`). Restart to apply. |
-| `edit_target` | `"browser"` | Where the card-frame ✎ pencils go: `"browser"` (Anki's Browser) or `"inline"` (the overlay's field editor). The inspector's own Edit button is always inline. Restart to apply. |
+| `mode` | `"embedded"` | `"embedded"` (inline in the main window) or `"window"` (separate floating window). |
+| `display_mode` | `"cards"` | `"cards"` (each card) or `"notes"` (group cards by note). |
+| `default_edit_mode` | `true` | Open in Edit mode (`true`) or View mode (`false`). |
+| `edit_target` | `"browser"` | Where the card-frame ✎ pencils go: `"browser"` (Anki's Browser) or `"inline"` (the inspector's field editor). Clicking a card always opens the inline inspector regardless. |
 
-## File Overview
-
-| Path | Purpose |
-|------|---------|
-| `__init__.py` | Registers the **Cards** toolbar button and a collection-load cache reset |
-| `core/` | Collection data + domain logic (metadata SQL, card states, note grouping) — no Qt, no HTML |
-| `rendering/` | Pure HTML builders (card frames, IO overlays, note groups, detail overlay, inline editor) |
-| `decks/` | Deck tree data, deck mutations, and the sidebar widget |
-| `tray/` | The card tray: webview, Python↔JS bridge, rendering/refresh pipeline, actions, filters |
-| `viewer/` | The outer widget: toolbar, filter bar, saved searches, window/embedded hosts |
-| `web/` | `tray.css` + numbered `js/` chunks concatenated into the page script |
-| `tests/` | Three-level pytest suite (pure logic → fake-webview widget → real-DOM WebEngine) |
-
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for a deeper tour and [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) for a contributor walkthrough.
+Density, grid/table view, collapse state, and saved searches are remembered
+automatically (in the collection, so they sync with your profile).
 
 ## Requirements
 
 - Anki ≥ 24.x (Qt6 / PyQt6). Developed and tested against Anki 25.09.
-- No external dependencies — only `anki` / `aqt` / PyQt.
+- No external dependencies beyond `anki` / `aqt` / PyQt.
+
+## Contributing & internals
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for a tour of how it's built
+and [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) for a contributor
+walkthrough. The test suite (`python -m pytest tests/`) runs headless at three
+levels — pure logic, a fake-webview widget, and a real offscreen WebEngine DOM.
+
+## License
+
+Released under the GNU AGPL v3 — the same license as Anki, which it links
+against. See [`LICENSE`](LICENSE).

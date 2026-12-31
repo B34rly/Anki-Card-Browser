@@ -31,6 +31,8 @@ card-browser/
 │   ├── io_cards.py            Image Occlusion SVG masks + the grouped IO card
 │   ├── notes.py               Note field tables, cloze styling, multi-card note groups
 │   ├── detail.py              Detail-overlay markup: Q/A toggle, action bar, chrome + stats
+│   ├── table.py               Flat triage table: one metadata-only row per card
+│   ├── sanitize.py            Scrubs card display HTML of executable vectors (event handlers, script/iframe)
 │   └── __init__.py            Re-exports the public builder surface (`from ..rendering import …`)
 ├── decks/                  The deck side of the browser
 │   ├── data.py                Pure data helpers over col.decks — deck tree queries
@@ -55,11 +57,12 @@ card-browser/
 │   └── style.py                Qt stylesheet + toolbar SVG icons
 ├── web/                    CSS + JS for the webview
 │   ├── tray.css                Styles
-│   └── js/                     10_mode_menus.js … 90_toast.js — concatenated in name order into one script
+│   └── js/                     10_mode_menus.js … 45_search.js, 75_keyboard.js … 90_toast.js — concatenated in name order into one script
 ├── docs/
 │   ├── ARCHITECTURE.md      This file
+│   ├── ROADMAP.md           Feature/UX/risk backlog and improvement plan
 │   └── CONTRIBUTING.md      Code walkthrough for contributors
-└── tests/                  Three-level pytest suite (181 tests, see Testing below)
+└── tests/                  Three-level pytest suite (285 tests, see Testing below)
 ```
 
 ## Module Responsibilities
@@ -172,7 +175,14 @@ collection changed so the caller can refresh.
 
 **`sidebar.py`** — **`DeckTree`**, a `QWidget` wrapping a `QTreeWidget`.
 - Populates from an Anki `DeckTreeNode`; emits `deck_selected(deck_id, full_name)`.
-- Text filtering shows only matching branches.
+- Expansion state is persisted per collection (`cardBrowser_sidebar_collapsed`,
+  a separate set from the tray's — the two views collapse independently) and
+  restored on every populate. Only user clicks write state: populate/filter
+  restore passes block the tree's signals (like `highlight_deck` does), and
+  an active name filter sets `_filtered` so its temporary match-expansion —
+  and clicks on that ephemeral view — never persist.
+- Text filtering shows only matching branches, expanded for the duration of
+  the filter; clearing it restores the saved expansion state.
 - Context menu (edit mode): "Add card", "Add child subdeck", "Add sibling subdeck"
   (siblings only for non-root decks), "Rename deck", "Delete deck".
 
@@ -219,7 +229,9 @@ snapshots in `sync.py`. State contract (owned here, used by both mixins):
   of each render, so they survive restarts (independent of Anki's own
   `deck["collapsed"]`).
 - **Signals**: `visible_section_changed`, `subdeck_created`, `tags_updated`,
-  `flags_updated`, `tag_filter_requested`.
+  `flags_updated`, `notetypes_updated`, `tag_filter_requested`,
+  `match_count_updated`, `search_focus_requested`, `clear_filters_requested`,
+  `sort_requested`.
 
 **`render.py`** — **`RenderMixin`**: full-page rendering and section/count updates.
 - **`set_deck_tree` / `_render_deck_tree`**: fetches whole-subtree card metadata
@@ -354,13 +366,16 @@ modes:
 It wires signals between components: clicking a sidebar deck scrolls the tray;
 scrolling the tray highlights the sidebar; creating/deleting subdecks refreshes both.
 
-**Filter toolbar (Row 1):** content search (`QLineEdit`, 300 ms debounce), a
-saved-searches button (☆, `viewer/searches.py`), and state filter chips
-(`New` | `Learning` | `Due` | `Upcoming` | `Suspended`). A direct filter change
-(chip click, sort change, "Clear all filters") stops a pending debounce timer
-first, so a search-then-click can't render the page twice. Clicking a tag pill
-on a card (`tagClicked` in JS → `filter_tag` bridge command →
-`tag_filter_requested` signal) sets the tag combo the same way.
+**Filter toolbar (Row 1):** content search (`QLineEdit`, 300 ms debounce,
+history-fed `QCompleter`; Ctrl+F — a `QShortcut` here plus the `focus_search`
+bridge for when the webview has focus — puts the cursor in it), a
+saved-searches button (☆, `viewer/searches.py`), a live "N matches" label
+(`match_count_updated` signal, visible only while filtering), and state filter
+chips (`New` | `Learning` | `Due` | `Upcoming` | `Suspended` | `Buried`). A
+direct filter change (chip click, sort change, "Clear all filters") stops a
+pending debounce timer first, so a search-then-click can't render the page
+twice. Clicking a tag pill on a card (`tagClicked` in JS → `filter_tag` bridge
+command → `tag_filter_requested` signal) sets the tag combo the same way.
 
 **Filter toolbar (Row 2):** "Filters" toggle (opens the advanced panel),
 collapse-all / expand-all buttons (⊟/⊞, call `tray.set_all_collapsed`), the
@@ -370,18 +385,23 @@ sort dropdown (10 modes) and an asc/desc direction toggle.
 
 **Auto-refresh** (see *Refresh Strategy* below).
 
-**`filter_bar.py`** — `FLAG_NAMES`; `build_filter_panel` (tag/flag combos plus
-min/max ranges for ease (%), interval (days), lapses and reviews, and a "Clear all
-filters" button); `build_criteria` (gathers spinbox values into the criteria dict
-— ease is entered as % but filtered in permille, hence ×10); `update_filter_chips`
-(rebuilds the removable-chip row from the active tag filter + criteria — each
-chip's click silently resets just its own control, then re-applies filters once).
+**`filter_bar.py`** — `FLAG_NAMES`; `build_filter_panel` (tag/flag/notetype
+combos plus min/max ranges for ease (%), interval (days), lapses and reviews,
+and a "Clear all filters" button — the notetype combo is populated from the
+tray's `notetypes_updated` signal); `build_criteria` (gathers the combo/spinbox
+values into the criteria dict — ease is entered as % but filtered in permille,
+hence ×10); `update_filter_chips` (rebuilds the removable-chip row from the
+active tag filter + criteria — each chip's click silently resets just its own
+control, then re-applies filters once).
 
 **`searches.py`** — Saved searches: named content-search queries persisted as a
 `{name: query}` dict in the collection config (`cardBrowser_saved_searches`,
 syncs with the profile). `open_saved_search_menu` builds the ☆ button's menu
-(apply / "Save current search…" / Remove submenu); `load_saved_searches`
-returns them name-sorted.
+(apply / Recent section / "Save current search…" / Remove submenu);
+`load_saved_searches` returns them name-sorted. Search history
+(`cardBrowser_search_history`, most-recent-first, deduped, max 12) is recorded
+by `push_history` when a query is committed (Enter / focus-out) and feeds both
+the menu's Recent section and the search box's completer.
 
 **`hosts.py`**
 - **`CardBrowserWindow`** — singleton `QMainWindow` wrapping the widget; cleans up
@@ -427,6 +447,12 @@ one script (see `assets.py` above):
   `data-lazy` keys and requests renders via `pycmd('lazy_load:…')`; a bridge-race
   retry and a periodic rescue sweep keep placeholders from sticking; `fillCards` /
   `fillNoteCards` inject the results.
+- **`45_search.js`** — search UX: `highlightMatches` wraps the active substring
+  search term in `<mark class="search-hit">` inside `.card-content` (text-node
+  splitting only, so card markup is never re-parsed; re-run by lazy fills and
+  targeted replaces). The term arrives as `_searchTerm`, baked into the page by
+  `_render_page` and empty for Anki-syntax queries. Ctrl/Cmd+F and `/` send
+  `focus_search:` so the Qt toolbar focuses the search box.
 - **`50_grid.js`** — variable-width grid layout: measures cards and assigns
   row/column spans so tall content spans extra columns; re-runs after images load
   and on resize.
@@ -436,6 +462,12 @@ one script (see `assets.py` above):
 - **`70_select.js`** — multiselect: `toggleSelect`, `_selectRangeTo` (shift-click
   range), `clearSelection`, `updateSelectionBar`, `selectionAction` (sends
   `bulk:<action>:<ids>`). See *Multiselect*.
+- **`75_keyboard.js`** — the single place every keyboard binding lives: one
+  document-level keydown listener dispatches through a declarative `KEYMAP`
+  (each binding names its contexts — typing/help/overlay/grid); owns the grid
+  focus ring (`_kbFocusId`, arrow navigation, single-key actions routed through
+  the bulk path) and renders the `?` cheat-sheet from the same table so it
+  can't drift.
 - **`80_updates.js`** — targeted DOM updates: `_cardEl`/`_groupEl` give
   `replaceCard`/`removeCard` and `replaceGroup`/`removeGroup` separate,
   card-shaped vs. group-shaped lookups, so a card op can't tear out a whole
@@ -520,7 +552,8 @@ actual top-level deck change resets to the top.
   `replaceCard`, `replaceGroup`, `replaceSection`, `removeCard`, `removeGroup`,
   `moveUnit`, `updateHeaderCounts`, `setEditMode`, `scrollToSection`,
   `restoreScroll`, `showCardDetail`, `closeOverlay`, `clearSelection`,
-  `showToast`.
+  `showToast`, `setDensity`, `mountSection`, `focusDetailFields`,
+  `toggleKbHelp`.
 
 ### JavaScript → Python (`pycmd('action:payload')`, dispatched by `_on_bridge_cmd`)
 
@@ -529,7 +562,11 @@ actual top-level deck change resets to the top.
 | `scroll` | `deck_id:depth` | Stores the section-anchored scroll position (`deck_id` 0 = raw offset) |
 | `visible_section` | deck_id | Emits signal → sidebar highlights deck |
 | `filter_tag` | tag | A clicked tag pill → emits `tag_filter_requested` → viewer sets the tag filter combo |
+| `focus_search` | `1` | Ctrl/Cmd+F or `/` in the grid → emits `search_focus_requested` → viewer focuses the search box |
+| `clear_filters` | `1` | Empty-state "Clear all filters" button → emits `clear_filters_requested` → viewer resets every filter control |
 | `set_collapsed` | `deck_id:0/1` | Records a section's explicit collapse state and persists it to the collection config |
+| `sort` | sort_key | A table column header was clicked → emits `sort_requested` → viewer sets the sort (or flips direction) |
+| `mount_section` | deck_id | Deferred-mode: serve one section body's cards on approach → `mountSection()` |
 | `lazy_load` | cids | Renders cards/groups and injects via `fillCards()` |
 | `lazy_load_note_cards` | cids | Renders a note group's individual cards |
 | `preview_card` | cid | Renders a card's answer into the overlay preview |
@@ -538,7 +575,7 @@ actual top-level deck change resets to the top.
 | `detail_closed` | `1` | JS closed the overlay — stop pushing detail refreshes |
 | `save_note` | `<json {nid, unit, fields}>` | Inline editor Save: validates the field count against the note's current notetype, then runs `update_note` as an op; success toasts "Saved" and swaps back to the read view |
 | `move_cards` | `deck_id:cids` | Drag-and-drop: moves the unit(s) to the deck (group leads expand to their members; dragging a selected unit moves the whole selection) — see *Drag & Drop* |
-| `bulk` | `action:lead cids` | Multiselect bar: applies *action* to the selection (leads expand to group members) — see *Multiselect* |
+| `bulk` | `action:lead cids` | Multiselect bar / keyboard: applies *action* (incl. `find_replace`, `change_notetype`) to the selection (leads expand to group members) — see *Multiselect* |
 | `review_due_deck` | deck_id | Opens Anki's reviewer for that deck |
 | `force_review_deck` | deck_id | Confirms, sets all cards due today, starts review |
 | `add_card` | deck_id | Opens Anki's Add Cards dialog for that deck |
@@ -551,6 +588,7 @@ actual top-level deck change resets to the top.
 | `set_due` / `reposition` | cids | Prompt, then set due date / reposition new card(s) |
 | `add_tag` / `remove_tag` | cids | Prompt, then add/remove a tag on the note(s); refreshes each note |
 | `change_deck` | cids | Prompt for a deck and move the card(s); re-renders the tree |
+| `change_notetype` | cids | Opens Anki's Change Notetype dialog for the card(s)' notes |
 | `delete_card` | cids | Deletes card(s)/note (after confirmation) and removes from the DOM |
 
 ## Filtering, Sorting & Search
@@ -560,7 +598,13 @@ The toolbar provides three composable levels of filtering. The filter pass runs
 each deck section then intersects its own card ids against the allowed set and
 sorts them (`order_cids`), so the hierarchy is preserved with no per-section SQL.
 Sections a filter empties are hidden; the header title shows `(filtered / total)`
-when any filter is active.
+when any filter is active, and the tray also emits
+`match_count_updated(visible, total, active)` so the toolbar shows "N matches"
+right next to the search box. A filter set that matches nothing renders an
+in-page empty state (`rendering.build_empty_state`) whose "Clear all filters"
+button routes back to the toolbar via the `clear_filters` bridge command.
+Substring-search matches are highlighted in the rendered cards
+(`web/js/45_search.js`, term baked into the page as `_searchTerm`).
 
 The content search understands two query forms: plain text is a
 case-insensitive substring match over the note fields (HTML-stripped), while a
@@ -574,8 +618,8 @@ subtree. A keyword query Anki can't parse falls back to the substring match.
 card_ids (whole subtree, once per render)
   ├── Content search   search_cards_with_anki_query / search_cards_by_content
   ├── Tag filter       filter_cards_by_tag(col, cids, tag)
-  ├── State filter     filter_cards_by_states(meta, today, chips)  New | Learning | Due | Upcoming | Suspended
-  └── Criteria filter  filter_cards_by_criteria(meta, criteria)    flag, ease/interval/lapse/review ranges
+  ├── State filter     filter_cards_by_states(meta, today, chips)  New | Learning | Due | Upcoming | Suspended | Buried
+  └── Criteria filter  filter_cards_by_criteria(meta, criteria)    flag, notetype, ease/interval/lapse/review ranges
 card_ids (per deck section)
   └── Sort             sort_cards(cids, meta, today, key, reverse)  10 modes
 ```
@@ -689,10 +733,12 @@ selection instead of opening the detail overlay; Shift-click selects the
 contiguous range of rendered units from the last toggled one; once any unit is
 selected, **plain clicks also toggle membership** rather than opening the
 overlay, so the grid becomes select-first for the rest of the gesture. **Ctrl/
-Cmd+A** (`selectAll()`, `web/js/70_select.js`) selects every currently
+Cmd+A** (`selectAll()`, `web/js/70_select.js`) selects every *visible*
 rendered unit — including not-yet-loaded lazy placeholders, since `_selId`
-falls back to a placeholder's `data-lazy` key — but is ignored while the
-overlay is open or a form control is focused. Selection ids are unit ids
+falls back to a placeholder's `data-lazy` key, but skipping units inside a
+collapsed section (`.deck-body.collapsed`) so the selection matches what the
+user can see — and is ignored while the overlay is open or a form control is
+focused. Selection ids are unit ids
 (`data-cid`, `data-group-lead`, or `data-lazy`), tracked client-side in
 `web/js/70_select.js`.
 
@@ -812,7 +858,7 @@ apps) are additionally refused by the page's own dragover/drop handlers
 Run from the add-on root: `python3 -m pytest tests/ -q` (needs the pip
 `anki`/`aqt`/`PyQt6` packages; everything runs headless on the offscreen Qt
 platform). The suite works at three levels, all against a **real temporary
-Anki collection** — no mocked data layer (181 tests total):
+Anki collection** — no mocked data layer (285 tests total):
 
 1. **Pure logic** (`test_card_state.py`, `test_card_data.py`,
    `test_note_grouping.py`, `test_card_rendering.py`) — state classification,
@@ -839,5 +885,5 @@ CI (`.github/workflows/ci.yml`) runs the full suite plus `pyflakes` and
 `node --check` on every `web/js/*.js` file, on push/PR and monthly against the
 latest `anki`/`aqt` release (to catch upstream API breaks early).
 
-Host integration (embedded mode, Anki hooks, profile switches) still needs the
-manual smoke tests in HANDOFF.md / live Anki.
+Host integration (embedded mode, Anki hooks, profile switches) still needs
+manual smoke testing in live Anki.
