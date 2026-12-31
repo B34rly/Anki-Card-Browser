@@ -39,7 +39,11 @@ card-browser/
 │   ├── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards), shared by sidebar + tray
 │   └── sidebar.py             DeckTree widget (QTreeWidget) — navigation, filtering, context menu
 ├── tray/                   The card tray: webview + Python↔JS bridge
-│   ├── tray.py                 CardTray widget — state contract, bridge dispatch table, detail orchestration
+│   ├── tray.py                 CardTray widget — state contract, op-driven refresh pipeline, bridge dispatch table
+│   ├── view_prefs.py           ViewPrefsMixin — persisted collapse state, grid/table view, density
+│   ├── detail_overlay.py       DetailOverlayMixin — detail overlay orchestration + inline field editing
+│   ├── deck_commands.py        DeckCommandsMixin — deck header review buttons and "+" menu commands
+│   ├── card_commands.py        CardCommandsMixin — card menu, multiselect bar, drag-drop move, delete
 │   ├── render.py               RenderMixin — full renders, section rebuilds, header counts, lazy-load serving
 │   ├── refresh.py              RefreshMixin — targeted refreshes, refresh_note, sync_external_changes, _refresh_modified
 │   ├── builder.py              PageBuilder + RenderContext + EAGER_RENDER_LIMIT + IO-group helpers
@@ -189,25 +193,47 @@ collection changed so the caller can refresh.
 ### `tray/` — the card tray widget
 
 **`tray.py`** — **`CardTray`**, deliberately thin: it owns the widget/webview, the
-state shared by its two implementation halves (`render.RenderMixin` builds and
-pushes page content; `refresh.RefreshMixin` applies targeted updates), and the
-bridge dispatch that routes JS `pycmd` messages to them. HTML construction lives
-in `builder.py`/`details.py`; collection mutations in `actions.py`; external-change
-snapshots in `sync.py`. State contract (owned here, used by both mixins):
-`_web` (`TrayWebView`), `_builder` (`PageBuilder`), `_filters` (`FilterState`),
-`_tracker` (`ChangeTracker`), `_collapsed_decks`, `_tree_root`/`_tree_name`,
-`_scroll_anchor`, `_eager`, `_edit_mode`, `_open_detail`.
-- **`_on_bridge_cmd(cmd)`**: dispatches `pycmd` messages via the `_BRIDGE` table
-  (deck/card/detail/multiselect handlers); per-card/flag actions not in the table
-  (any `CARD_ACTIONS` name, or `flag_N`) are matched separately and routed to
-  `_on_card_action`.
-- **Card-level handlers**: `_on_card_action` (single unit), `_on_bulk_action`
-  (multiselect bar — see *Multiselect*), `_on_move_cards`
-  (drag-and-drop — see *Drag & Drop*), `_on_delete_card`.
+state shared by its mixins, the op-driven refresh pipeline
+(`_on_operation_did_execute`, see *Refresh Strategy*) and the bridge dispatch
+that routes JS `pycmd` messages to them. Each mixin holds one concern (below);
+HTML construction lives in `builder.py`/`details.py`; collection mutations in
+`actions.py`; external-change snapshots in `sync.py`. State contract (owned
+here, used by every mixin): `_web` (`TrayWebView`), `_builder` (`PageBuilder`),
+`_filters` (`FilterState`), `_tracker` (`ChangeTracker`), `_collapsed_decks`,
+`_tree_root`/`_tree_name`, `_scroll_anchor`, `_eager`, `_edit_mode`,
+`_open_detail`, `_table_view`, `_density`.
+- **`_on_bridge_cmd(cmd)`**: dispatches `pycmd` messages via the `_BRIDGE` table,
+  whose entries point at handlers on `CardTray` and its mixins; per-card/flag
+  actions not in the table (any `CARD_ACTIONS` name, or `flag_N`) are matched
+  separately and routed to `_on_card_action`.
+- **`_on_filter_tag`**: relays a clicked tag pill's `filter_tag:<tag>` payload
+  to `tag_filter_requested`, which the viewer's toolbar uses to set the tag
+  filter combo.
+- **Signals**: `visible_section_changed`, `subdeck_created`, `tags_updated`,
+  `flags_updated`, `notetypes_updated`, `tag_filter_requested`,
+  `match_count_updated`, `search_focus_requested`, `clear_filters_requested`,
+  `sort_requested`.
+
+**`view_prefs.py`** — **`ViewPrefsMixin`**: the view preferences persisted in the
+collection config, and applying a change to the page.
+- **`set_all_collapsed(collapsed)`**: collapses or expands every section of
+  the current tree at once (persisted, like individual toggles); other trees'
+  saved state is untouched.
+- **Collapse persistence**: collapsed deck ids are stored in the collection config
+  (`cardBrowser_collapsed_decks`), saved on every toggle and reloaded at the top
+  of each render, so they survive restarts (independent of Anki's own
+  `deck["collapsed"]`).
+- **Grid / table view** (`cardBrowser_view`): `load_table_view(col)`,
+  `set_table_view(on, persist)`.
+- **Density** (`cardBrowser_density`): `load_density(col)`,
+  `set_density(density, persist)` switches the body class live via
+  `setDensity()`.
+
+**`detail_overlay.py`** — **`DetailOverlayMixin`**: which unit the overlay shows
+(`_open_detail`), pushing its body, and the inline field editor it hosts.
 - **Detail overlay orchestration**: `_push_card_detail` / `_push_note_detail`
   build and `eval` the overlay; `_refresh_open_detail` re-pushes it after an
-  action changes its unit (closing it if the unit vanished);
-  `_close_detail_if_deleted` closes it when its unit was just deleted.
+  action changes its unit (closing it if the unit vanished).
 - **In-place field editing**: every card/note detail carries an editable
   `#detail-fields` section (see *Detail Overlay*), so there is no separate
   edit push. `_on_edit_card` (the explicit ✎ buttons on card frames) obeys
@@ -218,20 +244,22 @@ snapshots in `sync.py`. State contract (owned here, used by both mixins):
   longer matches the note's notetype, then runs `update_note` as a
   `CollectionOp` whose success callback toasts "Saved" and re-pushes the
   same detail with the saved content.
-- **`_on_filter_tag`**: relays a clicked tag pill's `filter_tag:<tag>` payload
-  to `tag_filter_requested`, which the viewer's toolbar uses to set the tag
-  filter combo.
-- **`set_all_collapsed(collapsed)`**: collapses or expands every section of
-  the current tree at once (persisted, like individual toggles); other trees'
-  saved state is untouched.
-- **Collapse persistence**: collapsed deck ids are stored in the collection config
-  (`cardBrowser_collapsed_decks`), saved on every toggle and reloaded at the top
-  of each render, so they survive restarts (independent of Anki's own
-  `deck["collapsed"]`).
-- **Signals**: `visible_section_changed`, `subdeck_created`, `tags_updated`,
-  `flags_updated`, `notetypes_updated`, `tag_filter_requested`,
-  `match_count_updated`, `search_focus_requested`, `clear_filters_requested`,
-  `sort_requested`.
+
+**`deck_commands.py`** — **`DeckCommandsMixin`**: the deck header's bridge
+commands. `review_due_deck` / `force_review_deck` start Anki's reviewer (the
+latter confirms, then resets the subtree to due today as a `CollectionOp`);
+`add_card` opens Add Cards for the deck; `add_subdeck`,
+`add_sibling_subdeck`, `rename_deck` and `delete_deck` delegate to
+`decks/ops.py` and emit `subdeck_created` so the viewer rebuilds the sidebar
+and the tray.
+
+**`card_commands.py`** — **`CardCommandsMixin`**: starts the op for card-level
+bridge commands; the page update comes from the refresh pipeline.
+- **Card-level handlers**: `_on_card_action` (single unit), `_on_bulk_action`
+  (multiselect bar — see *Multiselect*), `_on_move_cards`
+  (drag-and-drop — see *Drag & Drop*), `_on_delete_card`.
+- **`move_units_to_deck(deck_id, cids_str)`**: public entry for drops that land
+  outside the page (the sidebar tree); same path as an in-page drop.
 
 **`render.py`** — **`RenderMixin`**: full-page rendering and section/count updates.
 - **`set_deck_tree` / `_render_deck_tree`**: fetches whole-subtree card metadata
@@ -750,7 +778,7 @@ button. Every button calls `selectionAction()`, which sends
 expanded members. While the bar is open, `body.selection-open` adds bottom
 padding to the page so the fixed bar can't cover the last grid row.
 
-`CardTray._on_bulk_action` (`tray/tray.py`) handles it:
+`CardTray._on_bulk_action` (`tray/card_commands.py`) handles it:
 - expands each lead to its full IO/note-group membership
   (`PageBuilder.expand_group_cids`);
 - `change_deck` / `delete` / `add_tag` / `remove_tag` prompt (via `tray/actions.py`,
@@ -786,7 +814,7 @@ Card frames and note groups are HTML5-draggable (edit mode only). Dragging a
 unit that's part of the current multiselect drags the whole selection instead
 (see *Multiselect*). Deck section headers (and the root header) accept drops;
 dropping sends `move_cards:<deck_id>:<lead cids>`, handled by
-`CardTray._on_move_cards` (`tray/tray.py`): it expands each lead to its full
+`CardTray._on_move_cards` (`tray/card_commands.py`): it expands each lead to its full
 group membership (`PageBuilder.expand_group_cids`) and calls
 `tray/actions.py::move_cards`, which refuses filtered (dyn) decks as targets
 (`resolve_normal_deck`) and otherwise runs a `set_deck` `CollectionOp`.

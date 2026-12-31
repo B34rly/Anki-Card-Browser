@@ -1,11 +1,18 @@
 """CardTray — the widget that shows the deck tree as a card grid.
 
 The class is deliberately thin: it owns the widget/webview, the state shared
-by its two implementation halves (render.RenderMixin builds and pushes page
-content; refresh.RefreshMixin applies targeted updates), and the bridge
-dispatch that routes JS pycmd messages to them. HTML construction lives in
-builder.py / details.py; collection mutations in actions.py; external-change
-snapshots in sync.py.
+by its mixins, the op-driven refresh pipeline, and the bridge dispatch that
+routes JS pycmd messages to them. The mixins each hold one concern:
+
+    render.RenderMixin                  builds and pushes page content
+    refresh.RefreshMixin                applies targeted updates
+    view_prefs.ViewPrefsMixin           persisted collapse / table / density
+    detail_overlay.DetailOverlayMixin   the detail overlay and inline editor
+    deck_commands.DeckCommandsMixin     deck header buttons and "+" menu
+    card_commands.CardCommandsMixin     card menu, multiselect bar, drag-drop
+
+HTML construction lives in builder.py / details.py; collection mutations in
+actions.py; external-change snapshots in sync.py.
 
 State contract (owned here, used by both mixins):
     _web              TrayWebView
@@ -18,18 +25,17 @@ State contract (owned here, used by both mixins):
     _eager            last full render's search-mode decision
     _edit_mode        view/edit toggle
     _open_detail      ("card"|"note", unit id) while the overlay shows one
+    _table_view       flat triage table instead of the grid
+    _density          grid density (compact / comfortable / spacious)
 """
 from __future__ import annotations
 
 import json
 
 from anki.cards import CardId
-from anki.decks import DeckId
 from aqt import gui_hooks, mw
-from aqt.operations import CollectionOp
 from aqt.qt import (
     QLabel,
-    QMessageBox,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
@@ -37,28 +43,23 @@ from aqt.qt import (
 )
 from aqt.webview import AnkiWebViewKind
 
-from ..core.card_data import is_io_mid
-from ..decks.ops import (
-    confirm_delete_deck,
-    open_add_cards,
-    prompt_new_subdeck,
-    prompt_rename_deck,
-)
-from . import actions, details
+from . import actions
 from .builder import PageBuilder
+from .card_commands import CardCommandsMixin
+from .deck_commands import DeckCommandsMixin
+from .detail_overlay import DetailOverlayMixin
 from .filters import FilterState
 from .render import RenderMixin
 from .refresh import RefreshMixin
 from .sync import ChangeTracker
+from .view_prefs import ViewPrefsMixin
 from .webview import TrayWebView
 
-# Collection-config key for the persisted set of collapsed deck ids. Stored on
-# the collection so it survives restarts and scopes per profile; independent
-# of Anki's own deck["collapsed"].
-_COLLAPSE_CFG_KEY = "cardBrowser_collapsed_decks"
 
-
-class CardTray(QWidget, RenderMixin, RefreshMixin):
+class CardTray(
+    QWidget, RenderMixin, RefreshMixin, ViewPrefsMixin, DetailOverlayMixin,
+    DeckCommandsMixin, CardCommandsMixin,
+):
     """Displays cards in a single AnkiWebView with hover, expand, and menu."""
 
     # Emits deck_id of the section currently visible at the top of the scroll
@@ -272,50 +273,6 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         """Open the in-page keyboard cheat-sheet (toolbar ? button)."""
         self._web.eval("toggleKbHelp(true)")
 
-    def _notify_tree_changed(self) -> None:
-        """Tell the viewer the deck structure changed.
-
-        The viewer refreshes both the sidebar and this tray in response (the
-        tray must not also render here — that would double the work).
-        """
-        self.subdeck_created.emit()
-
-    # ── Persisted collapse state ──
-
-    def _load_collapsed(self, col) -> set[int]:
-        """Read the saved set of collapsed deck ids from the collection config."""
-        try:
-            saved = col.get_config(_COLLAPSE_CFG_KEY, [])
-            if isinstance(saved, list):
-                return {int(d) for d in saved}
-        except Exception:
-            pass
-        return set()
-
-    def _save_collapsed(self, col) -> None:
-        """Persist the current collapsed-deck set to the collection config."""
-        try:
-            col.set_config(_COLLAPSE_CFG_KEY, sorted(self._collapsed_decks))
-        except Exception:
-            pass
-
-    def set_all_collapsed(self, collapsed: bool) -> None:
-        """Collapse or expand every section of the current tree (persisted).
-
-        Only this tree's decks are touched — other trees keep their saved
-        collapse state.
-        """
-        col = mw.col
-        if col is None or self._tree_root is None:
-            return
-        tree = set(self._tree_deck_ids(col)) - {self._tree_root.deck_id}
-        if collapsed:
-            self._collapsed_decks |= tree
-        else:
-            self._collapsed_decks -= tree
-        self._save_collapsed(col)
-        self._render_deck_tree(emit_tags=False)
-
     # ── Bridge dispatch (pycmd messages from the page JS) ──
 
     def _on_bridge_cmd(self, cmd: str) -> None:
@@ -355,369 +312,8 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
     def _on_clear_filters(self, col, payload: str) -> None:
         self.clear_filters_requested.emit()
 
-    def _on_set_collapsed(self, col, payload: str) -> None:
-        # Persisted so it survives reopen. The payload carries the explicit
-        # end state (not a toggle), so a replay or a race with a re-render
-        # can't invert what the user sees.
-        did_s, flag = payload.split(":")
-        if flag == "1":
-            self._collapsed_decks.add(int(did_s))
-        else:
-            self._collapsed_decks.discard(int(did_s))
-        self._save_collapsed(col)
-
-    # ── Deck-level bridge handlers ──
-
-    def _on_review_due_deck(self, col, payload: str) -> None:
-        """Open Anki's reviewer for this deck (due cards only)."""
-        deck_id = int(payload)
-        if col.decks.get(DeckId(deck_id)):
-            col.decks.set_current(DeckId(deck_id))
-            mw.moveToState("review")
-
-    def _on_force_review_deck(self, col, payload: str) -> None:
-        """Reset every card in the subtree to due today, then start review.
-
-        This overwrites scheduling for the whole deck, so confirm first. The
-        reset runs as an op, so the (still open, or later reopened) browser
-        refreshes its badges through the normal pipeline.
-        """
-        deck_id = int(payload)
-        deck = col.decks.get(DeckId(deck_id))
-        cids = col.decks.cids(DeckId(deck_id), children=True)
-        if not deck or not cids:
-            return
-        confirm = QMessageBox.question(
-            self, "Force Review All",
-            f'This resets all {len(cids)} card(s) in "{deck["name"]}" to be '
-            f"due today, overwriting their current schedule.\n\nContinue?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if confirm != QMessageBox.StandardButton.Yes:
-            return
-        card_ids = [CardId(c) for c in cids]
-
-        def _start_review(_res) -> None:
-            col.decks.set_current(DeckId(deck_id))
-            mw.moveToState("review")
-
-        CollectionOp(
-            self, lambda c: c.sched.set_due_date(card_ids, "0")
-        ).success(_start_review).run_in_background(initiator=self)
-
-    def _on_add_card(self, col, payload: str) -> None:
-        open_add_cards(int(payload))
-
-    def _on_edit_card(self, col, payload: str) -> None:
-        """Explicit ✎ buttons on card frames — obeys the edit_target config.
-
-        "inline" opens the unit's detail popup (whose fields are editable in
-        place) and drops focus into the first field; "browser" (and IO notes,
-        whose fields hold occlusion JSON) opens Anki's Browser. The popup's
-        own ✎ Edit button never comes through here — it just focuses the
-        fields client-side (focusDetailFields).
-        """
-        cid = int(payload)
-        if self._edit_target == "inline" and not self._card_is_io(col, cid):
-            self._on_card_detail(col, payload)
-            self._web.eval("focusDetailFields()")
-            return
-        self._web.eval("closeOverlay()")
-        from aqt import dialogs
-        browser = dialogs.open("Browser", mw)
-        if browser:
-            browser.search_for(f"cid:{payload}")
-
-    def _on_save_note(self, col, payload: str) -> None:
-        """Inline editor Save: JSON {nid, unit, fields} → update_note op.
-
-        The op pipeline refreshes the grid card; the success callback swaps
-        the overlay back to the read view and toasts.
-        """
-        from anki.cards import CardId
-        try:
-            data = json.loads(payload)
-            nid = int(data["nid"])
-            fields = [str(f) for f in data["fields"]]
-            unit = int(data["unit"])
-        except Exception:
-            return
-        # Bind the save to the overlay that's actually open: the editor may
-        # only rewrite the note behind the currently-shown detail unit. Stops
-        # a crafted save_note payload (e.g. from event-handler markup in a
-        # rendered note) from overwriting an arbitrary note by id.
-        if self._open_detail is None or unit != self._open_detail[1]:
-            return
-        try:
-            note = col.get_card(CardId(unit)).note()
-        except Exception:
-            return
-        if note.id != nid:
-            return
-        if len(fields) != len(note.fields):
-            # The notetype changed under the open form; saving would scramble
-            # field assignments.
-            self.show_toast("Note layout changed. Not saved.")
-            return
-        note.fields = fields
-
-        def _back_to_view(_res) -> None:
-            self.show_toast("Saved")
-            self._on_card_detail(col, str(unit))
-
-        CollectionOp(self, lambda c: c.update_note(note)).success(
-            _back_to_view
-        ).run_in_background(initiator=self)
-
-    def _on_add_subdeck(self, col, payload: str) -> None:
-        deck = col.decks.get(DeckId(int(payload)))
-        if deck and prompt_new_subdeck(self, deck["name"]):
-            self._notify_tree_changed()
-
-    def _on_add_sibling_subdeck(self, col, payload: str) -> None:
-        deck = col.decks.get(DeckId(int(payload)))
-        if not deck:
-            return
-        parts = deck["name"].split("::")
-        if len(parts) < 2:
-            return  # root deck has no parent to add a sibling under
-        parent_name = "::".join(parts[:-1])
-        if prompt_new_subdeck(self, parent_name, title="New Sibling Subdeck"):
-            self._notify_tree_changed()
-
-    def _on_rename_deck(self, col, payload: str) -> None:
-        if prompt_rename_deck(self, int(payload)):
-            self._notify_tree_changed()
-
-    def _on_delete_deck(self, col, payload: str) -> None:
-        if confirm_delete_deck(self, int(payload)):
-            self._notify_tree_changed()
-
-    # ── Card-level bridge handlers ──
-
-    def _on_card_action(self, col, action: str, cids) -> None:
-        """Start the op for a per-card / per-group menu action.
-
-        No refresh here: the op fires operation_did_execute and the pipeline
-        (_on_operation_did_execute) applies the minimal page update.
-        """
-        if action in ("add_tag", "remove_tag"):
-            actions.prompt_tag_action(self, col, action, cids)
-        elif action == "change_deck":
-            target = actions.prompt_change_deck(self, col, cids)
-            if target is not None:
-                actions.move_cards(self, col, cids, target)
-        elif action == "change_notetype":
-            actions.open_change_notetype(self, col, cids)
-        else:
-            actions.apply_scheduling_action(self, col, action, cids)
-
-    def _on_bulk_action(self, col, payload: str) -> None:
-        """Multiselect bar: "<action>:<lead cids>". Leads are expanded to
-        their group members; the selection is cleared once an op actually
-        started (a cancelled prompt keeps it). Refresh comes from the op
-        pipeline."""
-        action, cids_s = payload.split(":", 1)
-        leads = [int(c) for c in cids_s.split(",") if c]
-        if not leads:
-            return
-        card_ids = self._builder.expand_group_cids(leads)
-
-        if action == "change_deck":
-            target = actions.prompt_change_deck(self, col, card_ids)
-            started = target is not None and actions.move_cards(
-                self, col, card_ids, target
-            )
-        elif action == "delete":
-            started = actions.delete_cards(self, col, card_ids)
-        elif action in ("add_tag", "remove_tag"):
-            started = actions.prompt_tag_action(self, col, action, card_ids)
-        elif action == "find_replace":
-            started = actions.prompt_find_replace(self, col, card_ids)
-        elif action == "change_notetype":
-            # The dialog is async — we can't know whether it will be
-            # confirmed, so the selection stays put either way.
-            actions.open_change_notetype(self, col, card_ids)
-            started = False
-        else:
-            started = actions.apply_scheduling_action(self, col, action, card_ids)
-        if started:
-            self._web.eval("clearSelection()")
-
-    # ── View: grid / table ──
-
-    _VIEW_KEY = "cardBrowser_view"
-
-    @classmethod
-    def load_table_view(cls, col) -> bool:
-        try:
-            return col.get_config(cls._VIEW_KEY, "grid") == "table"
-        except Exception:
-            return False
-
-    @property
-    def table_view(self) -> bool:
-        return self._table_view
-
-    def set_table_view(self, on: bool, persist: bool = True) -> None:
-        """Switch between the spatial grid and the flat triage table."""
-        on = bool(on)
-        if on == self._table_view:
-            return
-        self._table_view = on
-        if persist and mw.col is not None:
-            try:
-                mw.col.set_config(self._VIEW_KEY, "table" if on else "grid")
-            except Exception:
-                pass
-        self.refresh_tree()
-
     def _on_sort(self, col, payload: str) -> None:
         self.sort_requested.emit(payload)
-
-    # ── Density ──
-
-    _DENSITY_KEY = "cardBrowser_density"
-    _DENSITIES = ("compact", "comfortable", "spacious")
-
-    @classmethod
-    def load_density(cls, col) -> str:
-        """The persisted grid density (falls back to comfortable)."""
-        try:
-            saved = col.get_config(cls._DENSITY_KEY, "comfortable")
-        except Exception:
-            saved = "comfortable"
-        return saved if saved in cls._DENSITIES else "comfortable"
-
-    def set_density(self, density: str, persist: bool = True) -> None:
-        """Switch the grid density live (body class + grid re-measure)."""
-        if density not in self._DENSITIES:
-            density = "comfortable"
-        if density == self._density:
-            return
-        self._density = density
-        if persist and mw.col is not None:
-            try:
-                mw.col.set_config(self._DENSITY_KEY, density)
-            except Exception:
-                pass
-        self._web.eval(f"setDensity({json.dumps(density)})")
-
-    def move_units_to_deck(self, deck_id: int, cids_str: str) -> None:
-        """Public entry for drops landing outside the page (the sidebar
-        tree): identical to an in-page drop on a section header."""
-        col = mw.col
-        if col is None:
-            return
-        self._on_move_cards(col, f"{deck_id}:{cids_str}")
-
-    def _on_move_cards(self, col, payload: str) -> None:
-        """Drag-and-drop: "<deck_id>:<cids>". Lead cids stand in for their
-        whole group (the drag handle is the group frame; inner cards aren't
-        draggable). The set_deck op drives the page update — the spot path
-        rebuilds both ends of the move (or falls back to a full render under
-        filters / around groups / in the root area)."""
-        did_s, cids_s = payload.split(":", 1)
-        leads = [int(c) for c in cids_s.split(",") if c]
-        if not leads:
-            return
-        moved = self._builder.expand_group_cids(leads)
-        if actions.move_cards(self, col, moved, int(did_s)):
-            self._web.eval("clearSelection()")
-
-    def _on_delete_card(self, col, payload: str) -> None:
-        cids = [int(c) for c in payload.split(",") if c]
-        if cids and actions.delete_cards(self, col, cids):
-            # DOM removal, counts, title, and closing an affected open
-            # detail all happen in the op pipeline (deletes touching a
-            # rendered group correctly force a full render there).
-            self._web.eval("clearSelection()")
-
-    # ── Detail overlay orchestration ──
-
-    def _on_card_detail(self, col, payload: str) -> None:
-        # A note-group lead can arrive here too (e.g. arrow-navigating onto a
-        # not-yet-loaded placeholder) — show the right detail kind.
-        cid = int(payload)
-        if cid in self._builder.note_groups:
-            self._push_note_detail(col, cid)
-        else:
-            self._push_card_detail(col, cid)
-
-    def _on_note_detail(self, col, payload: str) -> None:
-        self._push_note_detail(col, int(payload))
-
-    def _on_detail_closed(self, col, payload: str) -> None:
-        self._open_detail = None
-
-    def _card_is_io(self, col, cid: int) -> bool:
-        """True when *cid* is an Image Occlusion card (by notetype).
-
-        Checks the notetype directly rather than the render-populated
-        io_groups map, so it's correct in table mode too (where groups
-        aren't built) — otherwise IO cards there would fall through to the
-        inline field editor over raw occlusion JSON.
-        """
-        try:
-            return is_io_mid(col, col.get_card(CardId(cid)).note().mid)
-        except Exception:
-            return False
-
-    def _push_card_detail(self, col, cid: int, is_refresh: bool = False) -> bool:
-        """Build and show the detail overlay for a single card or IO group."""
-        try:
-            if cid in self._builder.io_groups:
-                html = details.build_io_detail(col, self._builder.io_groups[cid])
-            elif self._card_is_io(col, cid):
-                # Table mode / ungrouped: still render as occlusion (read-only
-                # fields), never the free-form editor over occlusion JSON.
-                html = details.build_io_detail(col, [cid])
-            else:
-                html = details.build_card_detail(col, cid)
-        except Exception:
-            return False  # the unit vanished; leave the page as it is
-        self._open_detail = ("card", cid)
-        self._eval_show_detail(html, cid, is_refresh)
-        return True
-
-    def _push_note_detail(self, col, lead_cid: int, is_refresh: bool = False) -> bool:
-        """Build and show the detail overlay for a multi-card note group."""
-        try:
-            html = details.build_note_detail(
-                col, self._builder.note_groups, lead_cid
-            )
-        except Exception:
-            return False
-        self._open_detail = ("note", lead_cid)
-        self._eval_show_detail(html, lead_cid, is_refresh)
-        return True
-
-    def _eval_show_detail(self, html: str, unit_id: int, is_refresh: bool) -> None:
-        # is_refresh lets the JS drop a push that races the close animation
-        # (the page already closed the overlay but its detail_closed message
-        # hasn't reached us yet — accepting the push would reopen it).
-        flag = "true" if is_refresh else "false"
-        self._web.eval(f"showCardDetail({json.dumps(html)}, {unit_id}, {flag})")
-
-    def _refresh_open_detail(self, col) -> None:
-        """Re-push the open detail overlay after an action changed its unit.
-
-        No-op when no detail is open — including after a full re-render,
-        which resets the overlay and clears the state. If the unit can no
-        longer be rendered (deleted underneath the overlay), close it rather
-        than leave stale content.
-        """
-        if self._open_detail is None:
-            return
-        kind, oid = self._open_detail
-        ok = (
-            self._push_note_detail(col, oid, is_refresh=True) if kind == "note"
-            else self._push_card_detail(col, oid, is_refresh=True)
-        )
-        if not ok:
-            self._open_detail = None
-            self._web.eval("closeOverlay()")
 
     # Dispatch table: bridge action → handler(self, col, payload). Card/flag
     # actions are matched separately in _on_bridge_cmd (open-ended names).
@@ -727,25 +323,25 @@ class CardTray(QWidget, RenderMixin, RefreshMixin):
         "filter_tag": _on_filter_tag,
         "focus_search": _on_focus_search,
         "clear_filters": _on_clear_filters,
-        "set_collapsed": _on_set_collapsed,
+        "set_collapsed": ViewPrefsMixin._on_set_collapsed,
         "sort": _on_sort,
         "mount_section": RenderMixin._on_mount_section,
         "lazy_load": RenderMixin._on_lazy_load,
         "lazy_load_note_cards": RenderMixin._on_lazy_load_note_cards,
         "preview_card": RenderMixin._on_preview_card,
-        "card_detail": _on_card_detail,
-        "note_detail": _on_note_detail,
-        "detail_closed": _on_detail_closed,
-        "save_note": _on_save_note,
-        "review_due_deck": _on_review_due_deck,
-        "force_review_deck": _on_force_review_deck,
-        "add_card": _on_add_card,
-        "edit_card": _on_edit_card,
-        "add_subdeck": _on_add_subdeck,
-        "add_sibling_subdeck": _on_add_sibling_subdeck,
-        "rename_deck": _on_rename_deck,
-        "delete_deck": _on_delete_deck,
-        "move_cards": _on_move_cards,
-        "delete_card": _on_delete_card,
-        "bulk": _on_bulk_action,
+        "card_detail": DetailOverlayMixin._on_card_detail,
+        "note_detail": DetailOverlayMixin._on_note_detail,
+        "detail_closed": DetailOverlayMixin._on_detail_closed,
+        "save_note": DetailOverlayMixin._on_save_note,
+        "review_due_deck": DeckCommandsMixin._on_review_due_deck,
+        "force_review_deck": DeckCommandsMixin._on_force_review_deck,
+        "add_card": DeckCommandsMixin._on_add_card,
+        "edit_card": DetailOverlayMixin._on_edit_card,
+        "add_subdeck": DeckCommandsMixin._on_add_subdeck,
+        "add_sibling_subdeck": DeckCommandsMixin._on_add_sibling_subdeck,
+        "rename_deck": DeckCommandsMixin._on_rename_deck,
+        "delete_deck": DeckCommandsMixin._on_delete_deck,
+        "move_cards": CardCommandsMixin._on_move_cards,
+        "delete_card": CardCommandsMixin._on_delete_card,
+        "bulk": CardCommandsMixin._on_bulk_action,
     }
