@@ -45,9 +45,12 @@ These add to the conventions in `docs/CONTRIBUTING.md`; those still apply.
   added to hide a bug whose cause is not understood. Find the cause first.
 - **Delete what a change makes dead.** No leftover parameters, unused
   functions, commented-out code or compatibility shims.
-- **Keep files from sprawling.** `tray/tray.py` and `viewer/widget.py` are
-  already the largest modules. New behaviour goes in a focused module or mixin,
-  not appended to them.
+- **One responsibility per module.** Every module does one thing that its
+  docstring states in a sentence, and no module is the default home for new
+  behaviour. When a change brings a second concern into a file (a feature's
+  state, handlers and persistence, for example), that concern goes in a focused
+  module or mixin and the original only wires it in. A file that keeps growing
+  is the sign this was skipped: split it by responsibility, not by line count.
 - **Comments say why.** Explain a constraint or a non-obvious decision. Do not
   narrate the code or describe the change being made.
 - **Update the docs in the same change** when a module's responsibility, the
@@ -99,7 +102,8 @@ Report in this order, and skip style nits that a linter would catch:
    is in the DOM or the bridge.
 3. **Maintainability**: layer violations, duplicated logic that an existing
    helper covers, dead code left behind, unrequested features or options, a
-   large file grown further, docs not updated for a changed contract.
+   module given a second responsibility or used as a catch-all, docs not
+   updated for a changed contract.
 
 For each finding give the file and line, what goes wrong, and the smallest
 change that fixes it. If a design problem is bigger than the PR, say so once
