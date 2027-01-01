@@ -18,9 +18,7 @@ function setDensity(d) {
     if (d === 'compact' || d === 'spacious') {
         document.body.classList.add('density-' + d);
     }
-    if (typeof layoutGrid === 'function') {
-        document.querySelectorAll('.deck-cards').forEach(layoutGrid);
-    }
+    layoutAllGrids();
 }
 setDensity(typeof _initialDensity === 'undefined' ? '' : _initialDensity);
 function closeAllCardMenus() {

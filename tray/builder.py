@@ -8,6 +8,12 @@ stylesheets that the built card content needs (see page_sheets.py).
 A RenderContext bundles everything a render pass needs (collection, prefetched
 metadata, the filter result, the eager decision, collapse state), so section
 building stays a pure function of its inputs.
+
+A deck's own cards are split into chunks of CHUNK_UNITS rendered units, each
+its own grid, so that filling or moving a card re-lays out one chunk and not
+the deck. Chunking counts units, so a group is never split. Every build here
+produces full chunks; the page keeps them bounded between builds
+(web/js/55_chunks.js).
 """
 from __future__ import annotations
 
@@ -62,6 +68,11 @@ EAGER_RENDER_LIMIT = 120
 # card up front — a whole-collection view would otherwise mount tens of
 # thousands of DOM nodes at once.
 SECTION_DEFER_LIMIT = 1500
+
+# Rendered units per layout chunk. Larger chunks put fewer seams in the masonry,
+# but the cost of laying one out grows faster than its size: with long cards,
+# all filled, 100 units take about 0.1 s and 200 take 0.3 s.
+CHUNK_UNITS = 100
 
 
 @dataclass
@@ -271,16 +282,25 @@ class PageBuilder:
     # ── Item lists (one deck's own cards) ──
 
     def build_items(self, ctx: RenderContext, card_ids: Sequence[int]) -> str:
-        """Dispatch to cards or notes item builder based on display mode."""
+        """The chunks holding these cards, as the display mode's units."""
         if self.display_mode == "notes":
-            return self._build_notes_items(ctx, card_ids)
-        return self._build_cards_items(ctx, card_ids)
+            units = self._build_notes_items(ctx, card_ids)
+        else:
+            units = self._build_cards_items(ctx, card_ids)
+        # No whitespace between chunks: a container that lost its last chunk
+        # has to match :empty.
+        return "".join(
+            '<div class="card-chunk">'
+            + "\n".join(units[start : start + CHUNK_UNITS])
+            + "</div>"
+            for start in range(0, len(units), CHUNK_UNITS)
+        )
 
-    def _build_cards_items(self, ctx: RenderContext, card_ids: Sequence[int]) -> str:
-        """Item HTML for cards mode: lazy placeholders, or full card frames
-        when ctx.eager (small filtered result sets)."""
-        if not card_ids:
-            return ""
+    def _build_cards_items(
+        self, ctx: RenderContext, card_ids: Sequence[int]
+    ) -> list[str]:
+        """One HTML string per unit in cards mode: lazy placeholders, or full
+        card frames when ctx.eager (small filtered result sets)."""
         col, meta, today = ctx.col, ctx.meta, ctx.today
 
         # Group IO cards by note using bulk metadata
@@ -315,13 +335,13 @@ class PageBuilder:
                     html = self._eager_html(col, eid, html)
             parts.append(html)
 
-        return "\n".join(parts)
+        return parts
 
-    def _build_notes_items(self, ctx: RenderContext, card_ids: Sequence[int]) -> str:
-        """Item HTML for notes mode: lazy placeholders, or full group frames
-        when ctx.eager (small filtered result sets)."""
-        if not card_ids:
-            return ""
+    def _build_notes_items(
+        self, ctx: RenderContext, card_ids: Sequence[int]
+    ) -> list[str]:
+        """One HTML string per unit in notes mode: lazy placeholders, or full
+        group frames when ctx.eager (small filtered result sets)."""
         col, meta, today = ctx.col, ctx.meta, ctx.today
         groups = group_cards_by_note(col, card_ids, meta)
         parts: list[str] = []
@@ -348,7 +368,7 @@ class PageBuilder:
                 html = self._eager_html(col, ng.cids[0], html)
             parts.append(html)
 
-        return "\n".join(parts)
+        return parts
 
     # ── Deck sections ──
 

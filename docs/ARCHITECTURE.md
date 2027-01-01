@@ -350,7 +350,8 @@ into the dict it was constructed with (`PageSheets.needed`).
   `_group_placeholder`.
 - `build_items` → `_build_cards_items` / `_build_notes_items` — one deck's own
   cards, dispatched by display mode; placeholders normally, or full HTML up front
-  when `RenderContext.eager` is set (see *Performance*).
+  when `RenderContext.eager` is set (see *Performance*). Units are wrapped in
+  `.card-chunk` grids of `CHUNK_UNITS` each; a group is one unit and never split.
 - `build_section(ctx, node, full_path, depth)` — recursive collapsible deck
   section: own cards + child sections, collapse state, header counts, the "+"
   menu and Review/Force-review buttons. Under active filters, empties are hidden
@@ -516,7 +517,7 @@ light/dark), the toolbar SVG icon templates, and `_svg_icon()`.
 `Highlight`) and `color-mix()` for automatic light/dark theming, plus
 state-colour custom properties injected by Python. Key classes: `.card-frame`
 (+ `.suspended`, `.state-*`, `.selected`), `.card-state-badge`, `.deck-header` /
-`.deck-body` / `.deck-cards` (the grid), `.card-actions`, `.card-menu`,
+`.deck-body` / `.deck-cards` (a deck's own cards) / `.card-chunk` (the grid), `.card-actions`, `.card-menu`,
 `.note-group` / `.note-fields-table`, `.header-plus-btn` / `.plus-menu`,
 `#overlay` / `#overlay-card`, `#selection-bar`, and `body.view-mode` (hides
 edit-only elements).
@@ -546,7 +547,12 @@ one script (see `assets.py` above):
   `focus_search:` so the Qt toolbar focuses the search box.
 - **`50_grid.js`** — variable-width grid layout: measures cards and assigns
   row/column spans so tall content spans extra columns; re-runs after images load
-  and on resize.
+  and on resize. Works on one `.card-chunk` at a time.
+- **`55_chunks.js`** — keeps chunks bounded as units come and go between Python
+  builds: `placeUnit` inserts a unit and splits a chunk that outgrows twice
+  `CHUNK_UNITS`, `dropEmptyChunk` removes one that ran empty. Short chunks are left
+  alone (refilling them would move cards the user did not touch) until the next
+  section or full build makes even ones.
 - **`60_dnd.js`** — drag & drop: delegated listeners so units rebuilt by targeted
   refreshes keep working; dragging a selected unit drags the whole selection (see
   *Multiselect*); external drags are refused so a drop can never navigate the page.
@@ -566,7 +572,7 @@ one script (see `assets.py` above):
   JS selection set and updates the selection bar; `replaceSection` re-applies
   the live selection to the rebuilt subtree (`_reapplySelection`, see
   `70_select.js`); `moveUnit` relocates a unit's element into another
-  section's card container (silent cross-section moves — see *Drag & Drop*);
+  section's chunk (silent cross-section moves — see *Drag & Drop*);
   plus `updateHeaderCounts` and section-anchored scroll save/restore.
 - **`90_toast.js`** — `showToast`: transient in-page action feedback
   (bottom-center pill, auto-hides), evaled from op success callbacks.
@@ -956,6 +962,10 @@ apps) are additionally refused by the page's own dragover/drop handlers
 - **One stylesheet per notetype** — a card's HTML does not carry its notetype's
   CSS; the page holds each sheet once (see *Card stylesheets*). With a copy in
   every card, a fill of 20 cards made the page parse and apply 20 sheets.
+- **Chunked layout** — a deck's cards are split into grids of `CHUNK_UNITS`
+  (`tray/builder.py`), so a fill, an image load or a targeted update measures and
+  packs one chunk, whatever the size of the deck. Dense packing cannot reach across
+  a chunk boundary, which can leave blank space at the bottom of a chunk.
 - **Eager search rendering** — when filters are active and the whole result set
   is ≤ `EAGER_RENDER_LIMIT` (120) cards, sections render full card HTML up
   front: results appear instantly and there is no lazy round-trip to lose.
@@ -998,7 +1008,7 @@ Anki collection** — no mocked data layer (285 tests total):
    real collection. Covers renders, filters, bridge commands, the inline editor,
    the op-driven refresh pipeline, toasts, and targeted refreshes end-to-end on
    the Python side.
-3. **Live DOM** (`test_dom_lazy_load.py`, `test_dom_state_sync.py`,
+3. **Live DOM** (`test_dom_lazy_load.py`, `test_dom_chunks.py`, `test_dom_state_sync.py`,
    `test_dom_card_sheets.py`,
    `test_drag_drop.py`, `test_multiselect.py`, via `webview_harness.py`) — the
    exact page HTML loaded into a real offscreen `QWebEngineView` with `pycmd`

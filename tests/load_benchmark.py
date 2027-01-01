@@ -51,7 +51,7 @@ ROWS = {
     "page_load_ms": ("Page load, including the initial `layoutAllGrids()`", "{:,.0f} ms"),
     "dom_nodes": ("DOM nodes", "{:,}"),
     "page_height_px": ("Page height", "{:,} px"),
-    "layout_pass_ms": ("One `layoutGrid()` pass over the deck, nothing filled", "{:,.0f} ms"),
+    "layout_pass_ms": ("One `layoutGrid()` pass over the largest grid, nothing filled", "{:,.0f} ms"),
     "rescue_sweep_ms": ("One rescue sweep", "{:,.1f} ms"),
     "first_cards_ms": ("Opening the deck until first cards are visible", "{:,.0f} ms"),
     "longest_block_ms": (
@@ -108,7 +108,7 @@ window._bench = {intervals: [], longest: 0, firstCardsAt: null};
 
 _TIME_JS = "(function(){{var t = performance.now(); {}; return performance.now() - t;}})()"
 _LARGEST_GRID_JS = (
-    "Array.from(document.querySelectorAll('.deck-cards')).reduce("
+    "Array.from(document.querySelectorAll('.card-chunk')).reduce("
     "function(a, b) { return b.childElementCount > a.childElementCount ? b : a; })"
 )
 

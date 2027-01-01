@@ -66,7 +66,7 @@ setInterval(function() {
 }, 1500);
 
 function fillCards(data) {
-    var affectedContainers = new Set();
+    var affectedChunks = new Set();
     for (var key in data) {
         var el = document.querySelector('[data-lazy="' + key + '"]');
         if (el) {
@@ -85,15 +85,12 @@ function fillCards(data) {
                 highlightMatches(card);
                 _reapplyKbFocus(card);
                 el.parentNode.replaceChild(card, el);
-                var container = card.closest('.deck-cards');
-                if (container) affectedContainers.add(container);
+                var chunk = card.closest('.card-chunk');
+                if (chunk) affectedChunks.add(chunk);
             }
         }
     }
-    affectedContainers.forEach(function(c) {
-        layoutGrid(c);
-        layoutGridOnImages(c);
-    });
+    affectedChunks.forEach(relayoutChunk);
 }
 
 function fillNoteCards(gk, html) {
@@ -145,8 +142,7 @@ function mountSection(did, html) {
     el.classList.remove('deferred');
     el.removeAttribute('data-mount');
     el.innerHTML = html;
-    layoutGrid(el);
-    layoutGridOnImages(el);
+    el.querySelectorAll('.card-chunk').forEach(relayoutChunk);
     highlightMatches(el);
     _reapplySelection(el);
     _reapplyKbFocus(el);
