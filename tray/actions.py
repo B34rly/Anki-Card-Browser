@@ -15,6 +15,7 @@ from __future__ import annotations
 from anki.cards import CardId
 from anki.decks import DeckId
 from anki.notes import NoteId
+from anki.scheduler_pb2 import CardAnswer
 from anki.tags import MARKED_TAG
 from aqt import dialogs, mw
 from aqt.operations import CollectionOp
@@ -30,8 +31,8 @@ from ..core.card_data import (
 # (plus any "flag_N").
 CARD_ACTIONS = (
     "suspend", "unsuspend", "review_now", "bury", "unbury", "forget",
-    "set_due", "reposition", "add_tag", "remove_tag", "toggle_mark",
-    "change_deck", "change_notetype", "create_copy",
+    "set_due", "grade_now", "reposition", "add_tag", "remove_tag",
+    "toggle_mark", "change_deck", "change_notetype", "create_copy",
 )
 
 
@@ -101,6 +102,17 @@ def apply_scheduling_action(parent, col, action: str, cids) -> bool:
             parent=parent, card_ids=cids,
             config_key=Config.String.SET_DUE_BROWSER,
         )
+    elif action == "grade_now":
+        rating = _get_grade_now_rating(parent)
+        if rating is None:
+            return False
+        # The backend call behind Anki's Cards > Grade Now; the collection
+        # has no public wrapper for it.
+        _start_op(
+            parent,
+            lambda c: c._backend.grade_now(card_ids=cids, rating=rating),
+            f"Graded {label}",
+        )
     elif action == "reposition":
         pos, ok = QInputDialog.getInt(
             parent, "Reposition New Cards", "New position:", 1, 0, 9999999
@@ -115,6 +127,44 @@ def apply_scheduling_action(parent, col, action: str, cids) -> bool:
     else:
         return False
     return True
+
+
+_GRADES = (
+    (1, "Again", CardAnswer.AGAIN),
+    (2, "Hard", CardAnswer.HARD),
+    (3, "Good", CardAnswer.GOOD),
+    (4, "Easy", CardAnswer.EASY),
+)
+
+
+def _get_grade_now_rating(parent):
+    """Modal Grade Now dialog: one button per answer, as in Anki's browser
+    (whose dialog is built inside its Browser window and cannot be opened
+    from here). Each button also answers to the reviewer's key for it.
+
+    Returns the chosen rating, or None when the dialog was closed. Split from
+    apply_scheduling_action so tests can drive the op without a dialog.
+    """
+    from aqt.qt import QDialog, QHBoxLayout, QKeySequence, QPushButton, QShortcut
+
+    dlg = QDialog(parent)
+    dlg.setWindowTitle("Grade Now")
+    row = QHBoxLayout(dlg)
+    chosen = []
+
+    def choose(rating) -> None:
+        chosen.append(rating)
+        dlg.accept()
+
+    for ease, label, rating in _GRADES:
+        button = QPushButton(label)
+        button.clicked.connect(lambda _checked=False, r=rating: choose(r))
+        if key := mw.pm.get_answer_key(ease):
+            QShortcut(QKeySequence(key), dlg, activated=button.click)
+            button.setToolTip(f"Shortcut key: {key}")
+        row.addWidget(button)
+    dlg.exec()
+    return chosen[0] if chosen else None
 
 
 def prompt_tag_action(parent, col, action: str, cids) -> bool:

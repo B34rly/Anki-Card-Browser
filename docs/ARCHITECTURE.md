@@ -389,7 +389,10 @@ text of. See *Card stylesheets*.
 drag-drop; nothing here touches the webview.
 - `CARD_ACTIONS` — the bridge action names routed to `apply_scheduling_action`.
 - `apply_scheduling_action` — flags, suspend/unsuspend/bury/unbury/forget,
-  review-now; `set_due` and `reposition` prompt first.
+  review-now; `set_due`, `grade_now` and `reposition` prompt first.
+  `grade_now` answers the cards with the rating chosen in a small dialog
+  (Anki's Cards > Grade Now). Answering counts towards the deck's day, so the
+  op reports a deck change and the viewer renders the page again.
 - `prompt_tag_action` — prompts then bulk-adds/removes a tag, returning
   nid → [cids] for every affected note (tags show on every card of a note).
 - `toggle_mark` — adds Anki's `marked` tag to the notes behind the cards, or
@@ -781,6 +784,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `suspend` / `unsuspend` / `review_now` / `bury` / `unbury` / `forget` | cids | Scheduling/state action on the card(s) + targeted refresh |
 | `flag_0` … `flag_7` | cids | Set the flag on the card(s) (`flag_0` clears) + targeted refresh |
 | `set_due` / `reposition` | cids | Prompt, then set due date / reposition new card(s) |
+| `grade_now` | cids | Prompt for a rating, then answer the card(s) with it; the viewer re-renders (the op reports a deck change) |
 | `add_tag` / `remove_tag` | cids | Prompt, then add/remove a tag on the note(s); refreshes each note |
 | `toggle_mark` | cids | Mark the note(s) with Anki's `marked` tag, or unmark them when all are marked; refreshes each note |
 | `change_deck` | cids | Prompt for a deck and move the card(s); re-renders the tree |
@@ -881,7 +885,8 @@ duplicated by a refresh.
 
 - **Header** — flag dot, deck path, state badge, notetype · template line, tags.
 - **Action bar** (edit mode only) — edit, flag swatches, suspend/bury, review
-  now, set due, forget, reposition (new cards), add tag, change deck, delete.
+  now, set due, grade now, forget, reposition (new cards), add tag, change
+  deck, delete.
   Actions go through the same bridge commands as the card menus; the tray
   tracks the open overlay (`_open_detail`) and the op pipeline's
   `_refresh_open_detail` pushes a refreshed detail after each action (marked
@@ -962,8 +967,9 @@ cover the last grid row.
 - `change_deck` / `delete` / `add_tag` / `remove_tag` prompt (via `tray/actions.py`,
   the same helpers the single-card menus use) then apply; `toggle_mark` uses
   its helper there without a prompt;
-- any other action (`flag_N`, suspend, unsuspend, bury, unbury, forget, …) goes
-  through `actions.apply_scheduling_action`;
+- any other action (`flag_N`, suspend, unsuspend, bury, unbury, forget,
+  `grade_now` from Ctrl+Shift+G, …) goes through
+  `actions.apply_scheduling_action`;
 - every action runs its own `CollectionOp`; the refresh comes solely from the
   op pipeline (see *Refresh Strategy*) — there is no bulk-specific refresh path;
 - `eval`s `clearSelection()` once an op actually started — a cancelled prompt
