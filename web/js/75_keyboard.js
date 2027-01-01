@@ -40,6 +40,13 @@ function _plain(e, keys) {
     return keys.indexOf(e.key.length === 1 ? e.key.toLowerCase() : e.key) !== -1;
 }
 
+/* Ctrl/Cmd+Alt+letter, as in Anki's browser. Alt can turn e.key into a dead
+   key or a symbol (Option+E on a Mac), so the key's position counts too. */
+function _ctrlAlt(e, letter) {
+    return (e.ctrlKey || e.metaKey) && e.altKey
+        && (e.key.toLowerCase() === letter || e.code === 'Key' + letter.toUpperCase());
+}
+
 function _escapeAction() {
     /* One cascade, nearest layer first: help sheet → step out of an edit
        field → close the overlay → clear the focus ring and selection. */
@@ -162,6 +169,14 @@ var KEYMAP = [
      run: function() {
          var id = _kbFocused();
          if (id !== null) _cmd('edit_card:' + id);
+     }},
+
+    {hint: 'Ctrl+Alt+E', desc: 'Create copy of note', ctx: ['grid'], edit: true,
+     match: function(e) { return _ctrlAlt(e, 'e'); },
+     prevent: true,
+     run: function() {
+         var id = _kbFocused();
+         if (id !== null) _cmd('create_copy:' + id);
      }},
 
     {hint: 'Del', desc: 'Delete', ctx: ['grid'], edit: true,

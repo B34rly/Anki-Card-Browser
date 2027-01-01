@@ -29,6 +29,8 @@ class CardCommandsMixin:
                 actions.move_cards(self, col, cids, target)
         elif action == "change_notetype":
             actions.open_change_notetype(self, col, cids)
+        elif action == "create_copy":
+            actions.open_create_copy(col, cids)
         else:
             actions.apply_scheduling_action(self, col, action, cids)
 

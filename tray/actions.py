@@ -16,6 +16,7 @@ from anki.cards import CardId
 from anki.decks import DeckId
 from anki.notes import NoteId
 from anki.tags import MARKED_TAG
+from aqt import dialogs, mw
 from aqt.operations import CollectionOp
 from aqt.qt import QInputDialog, QMessageBox
 
@@ -30,7 +31,7 @@ from ..core.card_data import (
 CARD_ACTIONS = (
     "suspend", "unsuspend", "review_now", "bury", "unbury", "forget",
     "set_due", "reposition", "add_tag", "remove_tag", "toggle_mark",
-    "change_deck", "change_notetype",
+    "change_deck", "change_notetype", "create_copy",
 )
 
 
@@ -293,6 +294,16 @@ def open_change_notetype(parent, col, cids) -> None:
     if not note_ids:
         return
     change_notetype_dialog(parent=parent, note_ids=note_ids)
+
+
+def open_create_copy(col, cids) -> None:
+    """Open Anki's Add dialog filled in from the note behind the first of
+    *cids*, for the deck that card is in (Anki's Notes > Create Copy).
+
+    Nothing is added here: the dialog's own Add runs the op.
+    """
+    card = col.get_card(CardId(int(cids[0])))
+    dialogs.open("AddCards", mw).set_note(card.note(), card.current_deck_id())
 
 
 def prompt_change_deck(parent, col, cids) -> int | None:
