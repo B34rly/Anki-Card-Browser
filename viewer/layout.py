@@ -193,6 +193,14 @@ def build_view_row(widget) -> QWidget:
         )
         row2_layout.addWidget(btn)
 
+    widget._duplicates_btn = QPushButton("Duplicates…")
+    widget._duplicates_btn.setObjectName("filterToggle")
+    widget._duplicates_btn.setToolTip(
+        "Find notes that repeat a field's value, with Anki's Find Duplicates"
+    )
+    widget._duplicates_btn.clicked.connect(widget._open_find_duplicates)
+    row2_layout.addWidget(widget._duplicates_btn)
+
     # Active advanced filters as removable chips (see filter_bar).
     chips_box = QWidget()
     widget._active_chips_layout = QHBoxLayout(chips_box)

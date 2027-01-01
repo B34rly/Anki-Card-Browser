@@ -74,8 +74,8 @@ Responsibilities*.
   shared state contract used across the package.
 - **`viewer/`** — the outer widget and its two host modes: `widget.py`
   (`CardBrowserWidget`: assembles the panels, deck navigation, mode), `layout.py`
-  (panel builders), `filtering.py` / `auto_refresh.py` / `undo.py` (its
-  behaviour mixins), `filter_bar.py` (advanced filter panel), `hosts.py`
+  (panel builders), `filtering.py` / `auto_refresh.py` / `undo.py` /
+  `duplicates.py` (its behaviour mixins), `filter_bar.py` (advanced filter panel), `hosts.py`
   (window/embedded hosts + `open_card_browser()`), `style.py` (Qt stylesheet +
   icons).
 - **`web/`** — `tray.css` plus `web/js/*.js`. The JS files are numbered and
