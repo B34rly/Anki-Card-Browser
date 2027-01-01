@@ -5,11 +5,13 @@ refresh.RefreshMixin). It builds and pushes page content: full renders,
 single-section rebuilds, header counts, the widget title, and lazy-load
 fills. State it relies on (owned by CardTray, documented in tray.py):
 _web, _builder, _sheets, _filters, _tracker, _collapsed_decks, _tree_root,
-_tree_name, _scroll_anchor, _eager, _edit_mode, _open_detail.
+_tree_name, _scroll_anchor, _eager, _edit_mode, _open_detail,
+_search_fallback.
 """
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from anki.cards import CardId
 from anki.decks import DeckId
@@ -21,9 +23,9 @@ from ..core.card_data import (
     get_notetypes_for_cards,
     get_subtree_cids,
     get_tags_for_decks,
-    is_anki_query,
     notetype_names,
 )
+from ..core.search import InvalidSearch, highlight_patterns
 from ..rendering import (
     build_card_table,
     build_empty_deck_state,
@@ -100,7 +102,7 @@ class RenderMixin:
             )
 
         # One filter pass over the whole subtree; sections intersect against it.
-        allowed = compute_allowed(col, all_cids, meta, today, self._filters)
+        allowed = self._filter_pass(col, root_node.deck_id, all_cids, meta, today)
         visible = all_cids if allowed is None else [c for c in all_cids if c in allowed]
         self.match_count_updated.emit(
             len(visible), len(all_cids), self._filters.active
@@ -177,6 +179,27 @@ class RenderMixin:
 
         self._render_page(body, restore_scroll=True)
 
+    def _filter_pass(self, col, deck_id: int, card_ids, meta, today):
+        """compute_allowed for the tray's filters over *deck_id*'s *card_ids*.
+
+        set_filters only accepts a search Anki can parse, but Anki compiles
+        a regex when a card first reaches one, so a search can still be
+        rejected here: at once, or later when the cards change. It then
+        gives way to the search before it (none, if that one fails too) and
+        the failure is reported, so no render raises.
+        """
+        while True:
+            try:
+                return compute_allowed(
+                    col, card_ids, meta, today, self._filters, deck_id
+                )
+            except InvalidSearch as err:
+                self._filters = replace(
+                    self._filters, search_text=self._search_fallback
+                )
+                self._search_fallback = ""
+                self.search_failed.emit(str(err))
+
     def _render_page(self, body_html: str, restore_scroll: bool = False) -> None:
         """Render the full page with CSS, body content, overlay, and JS.
 
@@ -190,11 +213,7 @@ class RenderMixin:
             f"{k}: {v};" for k, v in color_map.items()
         ) + " }"
         mode_js = "true" if self._edit_mode else "false"
-        # Highlight only substring searches — for Anki-syntax queries the
-        # typed text is an expression, not the matched content.
-        term = self._filters.search_text
-        if term and is_anki_query(term):
-            term = ""
+        patterns = highlight_patterns(mw.col, self._filters.search_text)
         self._web.stdHtml(
             f"<style>{color_vars}\n{tray_css()}</style>"
             # After the tray's own sheet, as the per-card copies were: a
@@ -211,7 +230,7 @@ class RenderMixin:
             f'</div>'
             f"{build_selection_bar()}"
             f"<script>var _initialEditMode = {mode_js};"
-            f" var _searchTerm = {json.dumps(term)};"
+            f" var _searchPatterns = {json.dumps(patterns)};"
             f" var _initialDensity = {json.dumps(self._density)};"
             f" var _chunkUnits = {builder_mod.CHUNK_UNITS};"
             f" var _cardSheets = {self._sheets.for_new_page()};</script>"
@@ -237,7 +256,7 @@ class RenderMixin:
             all_cids = col.decks.cids(DeckId(deck_id), children=True)
             meta = get_cards_metadata(col, all_cids)
             today = col.sched.today
-            allowed = compute_allowed(col, all_cids, meta, today, self._filters)
+            allowed = self._filter_pass(col, deck_id, all_cids, meta, today)
             # Small sections rebuild with full card HTML even when the page
             # rendered lazily: swapping already-loaded cards for placeholders
             # would collapse the section's height and throw the viewport.
@@ -335,7 +354,9 @@ class RenderMixin:
         )
         meta = get_cards_metadata(col, all_cids) if (needs_meta and all_cids) else None
         today = col.sched.today if all_cids else 0
-        allowed = compute_allowed(col, all_cids, meta or {}, today, self._filters)
+        allowed = self._filter_pass(
+            col, self._tree_root.deck_id, all_cids, meta or {}, today
+        )
         visible = all_cids if allowed is None else [c for c in all_cids if c in allowed]
         self.title = self._builder.title_text(
             col, self._tree_name, visible, all_cids, meta, today
@@ -446,7 +467,7 @@ class RenderMixin:
         own_cids = col.decks.cids(DeckId(deck_id), children=False)
         meta = get_cards_metadata(col, own_cids)
         today = col.sched.today
-        allowed = compute_allowed(col, own_cids, meta, today, self._filters)
+        allowed = self._filter_pass(col, deck_id, own_cids, meta, today)
         items = order_cids(
             [c for c in own_cids if allowed is None or c in allowed],
             meta, today, self._filters,

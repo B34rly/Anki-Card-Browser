@@ -98,11 +98,11 @@ def build_search_row(widget) -> QWidget:
     row1_layout.setSpacing(6)
 
     widget._card_search = QLineEdit()
-    widget._card_search.setPlaceholderText("Search card content…  (Ctrl+F)")
+    widget._card_search.setPlaceholderText("Search cards…  (Ctrl+F)")
     widget._card_search.setToolTip(
-        "Plain text searches note content.\n"
-        "Queries with a colon use Anki search syntax, e.g.\n"
-        "tag:leech · is:due · flag:1 · added:7 · prop:ivl>=10\n"
+        "Searches the deck being shown, with Anki's search syntax:\n"
+        "dog cat · \"a phrase\" · dog or cat · -dog · d*g · front:dog\n"
+        "tag:leech · is:due · flag:1 · added:7 · prop:ivl>=10 · re:\\d+\n"
         "Ctrl+F or / focuses this box from anywhere."
     )
     widget._card_search.setClearButtonEnabled(True)
@@ -113,7 +113,7 @@ def build_search_row(widget) -> QWidget:
     completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
     completer.setFilterMode(Qt.MatchFlag.MatchContains)
     widget._card_search.setCompleter(completer)
-    widget._card_search.editingFinished.connect(widget._commit_search_history)
+    widget._card_search.editingFinished.connect(widget._commit_search)
     widget._saved_search_btn = QPushButton("☆")
     widget._saved_search_btn.setObjectName("sortDirBtn")
     widget._saved_search_btn.setToolTip("Saved searches")
@@ -132,6 +132,7 @@ def build_search_row(widget) -> QWidget:
     widget._match_label = QLabel("")
     widget._match_label.setObjectName("matchCount")
     widget._match_label.setVisible(False)
+    widget._search_error = ""  # Anki's message while the box's query is invalid
     row1_layout.addWidget(widget._match_label)
 
     # Ctrl+F from anywhere in the browser focuses the search box (the

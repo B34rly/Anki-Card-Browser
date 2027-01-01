@@ -90,6 +90,7 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
         self.tray.notetypes_updated.connect(self._on_notetypes_updated)
         self.tray.tag_filter_requested.connect(self._on_tag_filter_requested)
         self.tray.match_count_updated.connect(self._on_match_count)
+        self.tray.search_failed.connect(self._on_search_failed)
         self.tray.sort_requested.connect(self._on_sort_requested)
         self.tray.search_focus_requested.connect(self._focus_search)
         self.tray.clear_filters_requested.connect(self._clear_all_filters)

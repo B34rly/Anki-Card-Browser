@@ -64,7 +64,7 @@ def _store(col, saved: dict[str, str]) -> None:
 def open_saved_search_menu(widget, anchor_btn) -> None:
     """Build and show the saved-searches menu under *anchor_btn*.
 
-    *widget* is the CardBrowserWidget (provides _card_search + set_search_query).
+    *widget* is the CardBrowserWidget (provides current_search + set_search_query).
     """
     col = mw.col
     if col is None:
@@ -92,7 +92,7 @@ def open_saved_search_menu(widget, anchor_btn) -> None:
         menu.addSeparator()
 
     save_act = menu.addAction("Save current search…")
-    save_act.setEnabled(bool(widget._card_search.text().strip()))
+    save_act.setEnabled(bool(widget.current_search()))
     save_act.triggered.connect(lambda: _save_current(widget, col))
 
     if saved:
@@ -105,7 +105,7 @@ def open_saved_search_menu(widget, anchor_btn) -> None:
 
 
 def _save_current(widget, col) -> None:
-    query = widget._card_search.text().strip()
+    query = widget.current_search()
     if not query:
         return
     name, ok = QInputDialog.getText(

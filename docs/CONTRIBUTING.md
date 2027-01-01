@@ -44,9 +44,10 @@ worth reading first, and a full breakdown in ARCHITECTURE.md's *Module
 Responsibilities*.
 
 - **`core/`** — collection data and domain logic. No Qt, no HTML: `card_data.py`
-  (SQL/search/IO parsing), `card_state.py` (state classification, sort/filter),
-  `note_grouping.py` (note-level grouping), `tag_tree.py` (the tags as a
-  lazily split tree). Safe to reason about without a webview in the picture.
+  (SQL/IO parsing), `search.py` (card search through Anki's engine),
+  `card_state.py` (state classification, sort/filter), `note_grouping.py`
+  (note-level grouping), `tag_tree.py` (the tags as a lazily split tree). Safe
+  to reason about without a webview in the picture.
 - **`rendering/`** — pure HTML builders, split by shape: `frames.py` (base card
   chrome + the multiselect bar), `io_cards.py` (Image Occlusion), `notes.py`
   (field tables / note groups), `detail.py` (the inspector overlay),
@@ -93,6 +94,7 @@ Responsibilities*.
 | Change the detail overlay              | `rendering/detail.py`, `tray/details.py`, `tray/detail_overlay.py` |
 | Change note grouping / summaries       | `core/note_grouping.py`             |
 | Change SQL queries or IO parsing       | `core/card_data.py`                 |
+| Change how a search is run, scoped or highlighted | `core/search.py`, `web/js/45_search.js` |
 | Change bridge dispatch / full renders  | `tray/tray.py`, `tray/render.py`    |
 | Change targeted refresh / drag-drop / bulk-move logic | `tray/refresh.py`    |
 | Change scheduling/tag/deck mutations   | `tray/actions.py`                   |
