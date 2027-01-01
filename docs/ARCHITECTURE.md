@@ -603,7 +603,9 @@ one script (see `assets.py` above):
   unit lists and removing a unit drops it from its list;
   plus `updateHeaderCounts` and section-anchored scroll save/restore.
 - **`90_toast.js`** — `showToast`: transient in-page action feedback
-  (bottom-center pill, auto-hides), evaled from op success callbacks.
+  (bottom-center pill, auto-hides), evaled from op success callbacks. While
+  the selection bar is open the toast sits above it (CSS, from the bar height
+  that `updateSelectionBar` measures).
 
 ## Refresh Strategy
 
