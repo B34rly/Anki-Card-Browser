@@ -185,8 +185,9 @@ checks the generator and the script on a few dozen cards.
 
 ### Checking in a real Anki
 
-The test suite never starts Anki: its pages run in a bare web engine, without
-Anki's own stylesheet, bridge, dialogs or main window. `tests/real_anki/`
+The test suite never starts Anki: its pages have Anki's stylesheet and body
+classes (`tests/anki_page.py`) but run in a bare web engine, without Anki's
+bridge, dialogs or main window. `tests/real_anki/`
 covers that gap. It starts the installed Anki headless, with the add-on
 loaded from a checkout, and drives it like a user: real mouse clicks and key
 presses on the page and on the Qt controls, Anki's own dialogs answered.

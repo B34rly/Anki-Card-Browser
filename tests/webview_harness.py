@@ -1,7 +1,9 @@
 """Level-3 test harness: drive the tray's real DOM in an offscreen browser.
 
 Loads the exact page HTML that CardTray pushed to its (fake) webview into a
-real QWebEngineView, with `pycmd` shimmed to a JS array. Tests can then:
+real QWebEngineView, inside the page Anki builds around it (its stylesheet,
+body classes and scripts: see anki_page.py), with `pycmd` shimmed to a JS
+array. Tests can then:
 
   * run arbitrary JS against the live DOM (`run_js`),
   * read the pycmd messages the page sent (`drain_pycmds`),
@@ -21,6 +23,8 @@ from pathlib import Path
 
 from PyQt6.QtCore import QEventLoop, QTimer, QUrl
 from PyQt6.QtWebEngineWidgets import QWebEngineView
+
+from anki_page import anki_page
 
 _SHIM_CONNECTED = (
     "<script>window._pycmds=[];"
@@ -55,10 +59,7 @@ class DomPage:
                  media_dir: Path | None = None, timeout_ms: int = 5000):
         shim = _SHIM_CONNECTED if connected else _SHIM_DISCONNECTED
         base = f"<base href='{media_dir.as_uri()}/'>" if media_dir else ""
-        self._html = (
-            f"<!doctype html><html><head><meta charset='utf-8'>{base}{shim}</head>"
-            f"<body>{body_html}</body></html>"
-        )
+        self._html = anki_page(body_html, f"<meta charset='utf-8'>{base}{shim}")
         self.view = QWebEngineView()
         self.view.resize(width, height)
         self._loaded = False

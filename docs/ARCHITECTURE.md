@@ -1467,7 +1467,12 @@ Anki collection** — no mocked data layer (285 tests total):
    `test_dom_state_sync.py`, `test_dom_card_sheets.py`,
    `test_drag_drop.py`, `test_multiselect.py`, via `webview_harness.py`) — the
    exact page HTML loaded into a real offscreen `QWebEngineView` with `pycmd`
-   shimmed. Tests drive real clicks/drags, round-trip bridge traffic through
+   shimmed. The body sits in the page Anki builds around it: `anki_page.py`
+   runs the installed Anki's `stdHtml`, so the page has Anki's `webview.css`,
+   its font and zoom rules, its classes on `<html>` and `<body>` and its
+   scripts, and a test sees what those do to the tray's elements. If the
+   installed Anki does not ship those files, the tests at this level are
+   skipped and say so. Tests drive real clicks/drags, round-trip bridge traffic through
    the tray, and can grab screenshots. This level reproduces browser-only bugs
    (e.g. the lazy-load bridge race). `test_drag_drop.py` and `test_multiselect.py`
    each combine a few Python-side (mixin-level) cases with one or two of these
