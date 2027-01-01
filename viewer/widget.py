@@ -84,7 +84,7 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
         self.tray = CardTray(display_mode=display_mode, edit_target=edit_target)
         self.tray.visible_section_changed.connect(self._on_visible_section)
         self.tray.subdeck_created.connect(self._refresh_current_deck)
-        self.tray.tags_updated.connect(self._on_tags_updated)
+        self.tray.tags_changed.connect(self._tag_combo.mark_stale)
         self.tray.flags_updated.connect(self._on_flags_updated)
         self.tray.notetypes_updated.connect(self._on_notetypes_updated)
         self.tray.tag_filter_requested.connect(self._on_tag_filter_requested)

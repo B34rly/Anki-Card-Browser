@@ -59,10 +59,11 @@ class FilteringMixin:
                 combo.setCurrentIndex(idx)
         combo.blockSignals(False)
 
-    def _on_tags_updated(self, tags: list) -> None:
-        """Called when the tray emits a new tag list for the current deck."""
+    def _load_tag_rows(self) -> None:
+        """Fill the tag combo with the current deck's tags, as it is opened."""
         self._repopulate_filter_combo(
-            self._tag_combo, "All tags", "", [(t, t) for t in tags]
+            self._tag_combo, "All tags", "",
+            [(t, t) for t in self.tray.deck_tags()],
         )
 
     def _on_flags_updated(self, flags: list) -> None:

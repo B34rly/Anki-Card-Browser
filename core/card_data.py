@@ -223,17 +223,36 @@ def get_tags_for_cards(col, card_ids: Sequence[int]) -> list[str]:
     """Return sorted distinct tags from notes associated with the given cards."""
     if not card_ids:
         return []
-    tag_set: set[str] = set()
-    for (tags_str,) in _query_in_chunks(
+    return _sorted_tags(_query_in_chunks(
         col,
         "SELECT DISTINCT n.tags "
         "FROM cards c JOIN notes n ON c.nid = n.id "
         "WHERE c.id IN ({ph})",
         card_ids,
-    ):
-        for t in tags_str.strip().split():
-            if t:
-                tag_set.add(t)
+    ))
+
+
+def get_tags_for_decks(col, deck_ids: Sequence[int]) -> list[str]:
+    """Return sorted distinct tags from the notes with a card in *deck_ids*.
+
+    Walks the indexed ``cards.did`` column and reads each note once, so for a
+    whole deck tree it is much cheaper than get_tags_for_cards over its cards.
+    """
+    if not deck_ids:
+        return []
+    return _sorted_tags(_query_in_chunks(
+        col,
+        "SELECT tags FROM notes "
+        "WHERE id IN (SELECT nid FROM cards WHERE did IN ({ph}))",
+        deck_ids,
+    ))
+
+
+def _sorted_tags(rows) -> list[str]:
+    """Distinct tags in *rows* of one ``notes.tags`` string, sorted by name."""
+    tag_set: set[str] = set()
+    for (tags_str,) in rows:
+        tag_set.update(tags_str.split())
     return sorted(tag_set, key=str.lower)
 
 

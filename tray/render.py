@@ -20,7 +20,7 @@ from ..core.card_data import (
     get_flags_for_cards,
     get_notetypes_for_cards,
     get_subtree_cids,
-    get_tags_for_cards,
+    get_tags_for_decks,
     is_anki_query,
     notetype_names,
 )
@@ -88,10 +88,12 @@ class RenderMixin:
         # (membership by deck) and pinpointed (mod-time watermark).
         self._tracker.snapshot(meta)
 
-        # Emit available tags/flags/notetypes for the toolbar (only on deck
+        # Emit available flags/notetypes for the toolbar (only on deck
         # change). meta already carries every card's mid — no notetype SQL.
+        # Tags are only announced as changed: reading them costs about as
+        # much as the rest of this render, so deck_tags() does it on demand.
         if emit_tags:
-            self.tags_updated.emit(get_tags_for_cards(col, all_cids))
+            self.tags_changed.emit()
             self.flags_updated.emit(get_flags_for_cards(col, all_cids))
             self.notetypes_updated.emit(
                 notetype_names(col, {m["mid"] for m in meta.values()})
@@ -294,7 +296,7 @@ class RenderMixin:
             return
         all_cids = get_subtree_cids(col, self._tree_root.deck_id)
         if notes_changed:
-            self.tags_updated.emit(get_tags_for_cards(col, all_cids))
+            self.tags_changed.emit()
             self.notetypes_updated.emit(get_notetypes_for_cards(col, all_cids))
         if cards_changed:
             self.flags_updated.emit(get_flags_for_cards(col, all_cids))
@@ -342,6 +344,13 @@ class RenderMixin:
         )
 
     # ── Tree lookups ──
+
+    def deck_tags(self) -> list[str]:
+        """Sorted tags of the notes in the rendered tree, read when called."""
+        col = mw.col
+        if col is None:
+            return []
+        return get_tags_for_decks(col, self._tree_deck_ids(col))
 
     def _tree_deck_ids(self, col) -> list[int]:
         """Deck ids of the rendered tree (root plus all descendants)."""
