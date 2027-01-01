@@ -72,6 +72,7 @@ card-browser/
 │   ├── auto_refresh.py         AutoRefreshMixin — refresh on structural changes and finished syncs
 │   ├── undo.py                 UndoMixin — undo / redo buttons
 │   ├── duplicates.py           FindDuplicatesMixin — Anki's Find Duplicates dialog, its groups shown here
+│   ├── filtered_deck.py        FilteredDeckMixin — Anki's Filtered Deck dialog on the search being shown
 │   ├── filter_bar.py           Advanced filter panel + criteria builders + active-filter chips
 │   ├── on_demand_combo.py      OnDemandComboBox — a combo that asks for its rows when opened or focused
 │   ├── searches.py             Saved searches (☆ menu) — named queries in the collection config
@@ -318,7 +319,8 @@ here, used by every mixin): `_web` (`TrayWebView`), `_builder` (`PageBuilder`),
   filter combo.
 - **Signals**: `visible_section_changed`, `subdeck_created`, `tags_changed`,
   `flags_updated`, `notetypes_updated`, `tag_filter_requested`,
-  `match_count_updated`, `search_focus_requested`, `clear_filters_requested`,
+  `match_count_updated`, `search_focus_requested`, `filtered_deck_requested`,
+  `clear_filters_requested`,
   `sort_requested`.
 
 **`view_prefs.py`** — **`ViewPrefsMixin`**: the view preferences persisted in the
@@ -589,6 +591,15 @@ applies it with `set_search_query` and moves the deck dropdown to "All decks",
 since the duplicates of a note can be in any deck. The dialog's "Tag
 Duplicates" runs Anki's own op, which reaches the page through the op pipeline.
 
+**`filtered_deck.py`** — **`FilteredDeckMixin`**: `create_filtered_deck` opens
+Anki's Filtered Deck dialog on the search the view runs
+(`core/search.py::scoped_search`: the box's query within the deck being
+shown), as the deck's first filter or its second. It is reached by Ctrl+G /
+Ctrl+Alt+G (a `QShortcut` pair plus the page's `filtered_deck` bridge command,
+like Ctrl+F) and from the ☆ menu. State chips, the tag filter and the ranges
+are applied outside the search, so a toast says they are not part of the deck;
+a query Anki rejects gets Anki's message as a toast and no dialog.
+
 **`filter_bar.py`** — `FLAG_NAMES`; `build_filter_panel` (tag/flag/notetype
 combos plus min/max ranges for ease (%), interval (days), lapses and reviews,
 and a "Clear all filters" button — the notetype combo is populated from the
@@ -601,7 +612,8 @@ control, then re-applies filters once).
 **`searches.py`** — Saved searches: named search queries persisted as a
 `{name: query}` dict in the collection config (`cardBrowser_saved_searches`,
 syncs with the profile). `open_saved_search_menu` builds the ☆ button's menu
-(apply / Recent section / "Save current search…" / Remove submenu);
+(apply / Recent section / "Save current search…" / "Create filtered deck…" /
+Remove submenu);
 `load_saved_searches` returns them name-sorted. Search history
 (`cardBrowser_search_history`, most-recent-first, deduped, max 12) is recorded
 by `push_history` when a valid query is committed (Enter / focus-out) and feeds both
@@ -864,6 +876,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `visible_section` | deck_id | Emits signal → sidebar highlights deck |
 | `filter_tag` | tag | A clicked tag pill → emits `tag_filter_requested` → viewer sets the tag filter combo |
 | `focus_search` | `1` | Ctrl/Cmd+F or `/` in the grid → emits `search_focus_requested` → viewer focuses the search box |
+| `filtered_deck` | `1` or `2` | Ctrl/Cmd+G in the grid (`2` with Alt) → emits `filtered_deck_requested` → viewer opens Anki's Filtered Deck dialog on the current search, as the first or second filter |
 | `clear_filters` | `1` | Empty-state "Clear all filters" button → emits `clear_filters_requested` → viewer resets every filter control |
 | `set_collapsed` | `deck_id:0/1` | Records a section's explicit collapse state and persists it to the collection config |
 | `sort` | sort_key | A table column header was clicked → emits `sort_requested` → viewer sets the sort (or flips direction) |
@@ -923,7 +936,8 @@ brackets all work, and a plain word follows Anki's rules for case, accents and
 markup in fields. Nothing is matched in Python.
 
 - **Scope.** `find_cards` joins the query to a `deck:` node for the deck whose
-  cards are being filtered (`col.build_search_string`, so the deck name is
+  cards are being filtered (`scoped_search`, which is also the string handed
+  to Anki's Filtered Deck dialog; `col.build_search_string`, so the deck name is
   escaped by Anki and an `or` in the query cannot escape the deck). The scope
   is the deck on show for a full render and the section's own deck for a
   section refresh or mount, so the cost follows the deck, not the collection.
