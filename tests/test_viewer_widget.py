@@ -342,3 +342,19 @@ def test_view_toggle_and_table_header_sort(widget, fake_mw):
 
     widget._on_view_toggled()
     assert not widget.tray.table_view
+
+
+def test_find_duplicates_button_costs_no_window_width(widget):
+    """The narrowest window the browser fits in is what it is without the
+    button. Compared on the spot, not against a pixel count, which would
+    change with the machine's fonts."""
+    from webview_harness import spin
+
+    def narrowest() -> int:
+        spin(50)  # a shown widget's layouts follow a change on the event loop
+        return widget.minimumSizeHint().width()
+
+    widget.show()
+    with_button = narrowest()
+    widget._duplicates_btn.hide()
+    assert narrowest() == with_button

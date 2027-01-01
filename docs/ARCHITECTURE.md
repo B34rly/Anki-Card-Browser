@@ -71,6 +71,7 @@ card-browser/
 │   ├── filtering.py            FilteringMixin — search box + history, state chips, filter dropdowns, sort
 │   ├── auto_refresh.py         AutoRefreshMixin — refresh on structural changes and finished syncs
 │   ├── undo.py                 UndoMixin — undo / redo buttons
+│   ├── duplicates.py           FindDuplicatesMixin — Anki's Find Duplicates dialog, its groups shown here
 │   ├── filter_bar.py           Advanced filter panel + criteria builders + active-filter chips
 │   ├── on_demand_combo.py      OnDemandComboBox — a combo that asks for its rows when opened or focused
 │   ├── searches.py             Saved searches (☆ menu) — named queries in the collection config
@@ -570,6 +571,15 @@ and tray on structural (deck / notetype) changes and after a sync (see
 
 **`undo.py`** — **`UndoMixin`**: the undo / redo buttons, kept in step with the
 collection's undo stack after every op.
+
+**`duplicates.py`** — **`FindDuplicatesMixin`**: the find-duplicates button
+(in the deck panel's button row, which has width to spare under the panel's
+minimum; the filter toolbar's rows set the window's minimum width) opens
+Anki's Find Duplicates dialog (`DuplicatesDialog`, Anki's class with only the click on a group
+overridden). A clicked group arrives as an `nid:` search; `show_duplicates`
+applies it with `set_search_query` and moves the deck dropdown to "All decks",
+since the duplicates of a note can be in any deck. The dialog's "Tag
+Duplicates" runs Anki's own op, which reaches the page through the op pipeline.
 
 **`filter_bar.py`** — `FLAG_NAMES`; `build_filter_panel` (tag/flag/notetype
 combos plus min/max ranges for ease (%), interval (days), lapses and reviews,

@@ -38,6 +38,9 @@ other add-ons show up automatically without a full reload.
   offers a one-click "Clear all filters".
 - **Saved searches & history** — star a query to save it by name; recent
   queries feed an autocomplete and a Recent menu.
+- **Find duplicates** — Anki's own Find Duplicates dialog, from the button
+  beside undo / redo; click a group there to see its notes here, across all
+  decks.
 - **Sidebar tree** — a **Decks** section with a collapsible tree of your
   subdecks; click one to jump to it, and it highlights as you scroll. Collapse
   state is remembered. Around it, the sections of Anki's own browser

@@ -6,6 +6,7 @@ sidebar tree), the View/Edit mode and the grid/table toggle. Its mixins each
 hold one concern:
 
     filtering.FilteringMixin        filter toolbar: search, chips, sort
+    duplicates.FindDuplicatesMixin  Anki's Find Duplicates, shown here
     auto_refresh.AutoRefreshMixin   structural-change and sync refresh
     undo.UndoMixin                  undo / redo buttons
 """
@@ -23,6 +24,7 @@ from aqt.qt import (
 from ..decks import find_deck_node, get_top_level_decks
 from ..tray import CardTray
 from .auto_refresh import AutoRefreshMixin
+from .duplicates import FindDuplicatesMixin
 from .filter_bar import build_filter_panel
 from .filtering import FilteringMixin
 from .layout import build_deck_panel, build_search_row, build_view_row
@@ -38,7 +40,9 @@ from .style import (
 from .undo import UndoMixin
 
 
-class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
+class CardBrowserWidget(
+    QWidget, FilteringMixin, FindDuplicatesMixin, AutoRefreshMixin, UndoMixin,
+):
     """Core browser widget: deck dropdown, sidebar tree, filter toolbar, and card tray.
 
     Used both inside a standalone QMainWindow (window mode) and embedded

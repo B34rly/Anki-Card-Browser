@@ -25,11 +25,12 @@ from aqt.qt import (
 )
 
 from ..sidebar import SidebarTree
+from .style import _SVG_DUPLICATES, _svg_icon
 
 
 def build_deck_panel(widget) -> QWidget:
-    """Left panel: deck dropdown, name filter + mode/refresh/undo buttons,
-    and the sidebar tree."""
+    """Left panel: deck dropdown, name filter + mode/refresh/undo/duplicates
+    buttons, and the sidebar tree."""
     left_panel = QWidget()
     left_panel.setMinimumWidth(180)
     left_layout = QVBoxLayout(left_panel)
@@ -77,6 +78,20 @@ def build_deck_panel(widget) -> QWidget:
     widget._redo_btn.clicked.connect(widget.trigger_redo)
     search_row.addWidget(widget._redo_btn, 0)
     widget._update_undo_actions()
+
+    # Here, not in the filter toolbar: this row has width to spare under the
+    # panel's minimum, and the toolbar rows have none.
+    widget._duplicates_btn = QToolButton()
+    widget._duplicates_btn.setIcon(_svg_icon(_SVG_DUPLICATES.format(
+        color=widget.palette().windowText().color().name()
+    )))
+    widget._duplicates_btn.setAccessibleName("Find duplicates")
+    widget._duplicates_btn.setToolTip(
+        "Find duplicates: notes that repeat a field's value "
+        "(Anki's Find Duplicates)"
+    )
+    widget._duplicates_btn.clicked.connect(widget._open_find_duplicates)
+    search_row.addWidget(widget._duplicates_btn, 0)
 
     left_layout.addLayout(search_row)
 
