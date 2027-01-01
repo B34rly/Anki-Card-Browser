@@ -40,9 +40,12 @@ other add-ons show up automatically without a full reload.
   queries feed an autocomplete and a Recent menu.
 - **Sidebar tree** — a **Decks** section with a collapsible tree of your
   subdecks; click one to jump to it, and it highlights as you scroll. Collapse
-  state is remembered. Below it, a **Tags** section with every tag in the
-  collection as a tree; click a tag to show the cards that carry it or any
-  tag beneath it (**Untagged** shows the ones with none).
+  state is remembered. Around it, the sections of Anki's own browser
+  sidebar, where a click shows the matching cards of the deck on show:
+  **Saved Searches**, **Today** (due, added, edited, studied…), **Flags**,
+  **Card State**, **Note Types** (with their card types and fields), and
+  **Tags**, every tag in the collection as a tree (a tag includes the tags
+  beneath it; **Untagged** shows the cards with none).
 
 **Edit and act on cards, without leaving**
 
@@ -107,8 +110,8 @@ A **Cards** button appears in Anki's top toolbar.
 1. Click **Cards** in the top toolbar.
 2. Pick a deck (or **All decks**) from the dropdown.
 3. Browse the grid, or switch to table view. Search, filter, and sort from the
-   toolbar; click a subdeck in the sidebar to jump to it, or a tag to show
-   its cards.
+   toolbar; click a subdeck in the sidebar to jump to it, or a tag, flag,
+   card state or note type to show its cards.
 4. Toggle **View / Edit** mode with the eye/pencil button (next to the deck
    filter). Edit mode exposes card and deck actions, multiselect, and drag-drop.
 5. In embedded mode, click any other toolbar button (Decks, Add, Browse…) to

@@ -10,13 +10,8 @@ from aqt.qt import (
     QFrame,
 )
 
+from ..core.flags import FLAG_NAMES
 from .on_demand_combo import OnDemandComboBox
-
-# ── Flag constants ──
-FLAG_NAMES: dict[int, str] = {
-    1: "Red", 2: "Orange", 3: "Green", 4: "Blue",
-    5: "Pink", 6: "Turquoise", 7: "Purple",
-}
 
 
 def build_filter_panel(widget) -> QFrame:

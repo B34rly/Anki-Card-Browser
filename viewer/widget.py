@@ -181,6 +181,7 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
         self._sidebar.populate(node, "" if int(deck_id) == 0 else deck_name)
         if self._search.text().strip():
             self._sidebar.filter(self._search.text())
+        self._refresh_sidebar_searches()
 
         # Render all subdecks in a continuous scroll
         self.tray.set_deck_tree(node, deck_name)

@@ -27,7 +27,9 @@ card-browser/
 │   ├── search.py             Card search through Anki's engine — deck scope, Anki's error messages, terms to highlight
 │   ├── card_state.py         Card state classification — new/learn/review, countdown, filter/sort
 │   ├── note_grouping.py      Note-level grouping + state summaries for notes display mode
-│   └── tag_tree.py           The collection's tags as a tree split one level at a time + the search a tag stands for
+│   ├── tag_tree.py           The collection's tags as a tree split one level at a time + the search a tag stands for
+│   ├── sidebar_searches.py   The sidebar's fixed rows (today, flags, card state, note types, saved searches) + their searches
+│   └── flags.py              Flag numbers and names, including the user's renamed flags
 ├── rendering/              Pure HTML builders — no Qt, no collection mutation
 │   ├── frames.py              Card frame chrome, flag/tag/menu HTML, deck-path labels, build_selection_bar
 │   ├── io_cards.py            Image Occlusion SVG masks + the grouped IO card
@@ -44,6 +46,7 @@ card-browser/
 ├── sidebar/                The sidebar: one tree of sections
 │   ├── tree.py                SidebarTree widget (QTreeWidget) — places the sections, routes clicks, menus and card drops
 │   ├── decks.py               DeckSection — the Decks section: deck rows, collapse state, name filter, context menu
+│   ├── searches.py            SearchSection — a section of rows that each stand for one search, read when opened
 │   └── tags.py                TagSection — the Tags section, rows created as they are expanded
 ├── tray/                   The card tray: webview + Python↔JS bridge
 │   ├── tray.py                 CardTray widget — state contract, op-driven refresh pipeline, bridge dispatch table
@@ -144,6 +147,18 @@ unit-test directly.
   strings the sidebar's tag rows stand for, built by `col.build_search_string`
   so escaping is Anki's.
 
+**`sidebar_searches.py`**
+- `today_rows`, `flag_rows`, `card_state_rows`, `notetype_rows`,
+  `saved_search_rows` — the sidebar's fixed rows as `SearchRow(label, search,
+  children)`. Labels, order and search nodes are those of Anki's sidebar
+  (`aqt/browser/sidebar/tree.py`); a note type's children are its card types
+  and then its fields. `any_flag_search` / `any_notetype_search` are the
+  searches of the two section rows that have one.
+
+**`flags.py`**
+- `FLAG_NAMES` (defaults) and `flag_labels(col)`, which applies the names the
+  user gave flags in Anki (collection config `flagLabels`).
+
 ### `rendering/` — pure HTML builders
 
 Split by shape (frames = base card chrome, io_cards = Image Occlusion, notes =
@@ -218,12 +233,18 @@ collection changed so the caller can refresh.
 
 **`tree.py`** — **`SidebarTree`**, a `QWidget` wrapping a `QTreeWidget`. It
 owns the view, its look and its signals, and places the sections in Anki's
-order, **Decks** then **Tags**. What a section's rows are and mean is the
+order: **Saved Searches**, **Today**, **Flags**, **Card State**, **Decks**,
+**Note Types**, **Tags**. Only Decks starts open; the others read nothing
+until they are opened. What a section's rows are and mean is the
 section's business; the tree routes clicks, expansion, the context menu and
 card drops to the section that owns the row.
 - A deck click emits `deck_selected(deck_id, full_name)`; a click on a row
-  that stands for a search (a tag, **Untagged**, the **Tags** row) emits
-  `search_requested(query)` with an Anki search string.
+  that stands for a search (a tag, a flag, a card state, a note type, a saved
+  search, and the **Flags**, **Note Types** and **Tags** rows themselves)
+  emits `search_requested(query)` with an Anki search string.
+- `refresh_searches(saved_searches)` rebuilds the search sections other than
+  Tags. The saved searches are handed in (their store lives in
+  `viewer/searches.py`); the rest is read from the collection.
 - `highlight_deck()` follows the tray's visible section only while no
   non-deck row is selected, so a clicked tag stays selected and in view.
 - `edit_mode` gates the context menu and card drops; drops are accepted on
@@ -245,6 +266,13 @@ below it.
 - Context menu: "Add card", "Add child subdeck", "Add sibling subdeck"
   (siblings only for non-root decks), "Rename deck", "Delete deck", through
   the flows in `decks/ops.py`.
+
+**`searches.py`** — **`SearchSection`**, one instance per section whose rows
+are known as a whole: a title, a function giving its rows (`SearchRow`s from
+`core/sidebar_searches.py`, nested for note types) and, for Flags and Note
+Types, the search of the section row. Rows are read when the section is
+opened and again on `refresh()` if it is open; rows the user had expanded are
+expanded again. A section that was read and is empty shows no arrow.
 
 **`tags.py`** — **`TagSection`** owns the **Tags** row and everything below
 it: **Untagged**, then the collection's tags as a tree (all of them, as in
@@ -497,9 +525,11 @@ toggle; the rest of its behaviour lives in three mixins (`filtering.py`,
   `edit_target` is passed straight through to `CardTray`.
 
 It wires signals between components: clicking a sidebar deck scrolls the tray;
-clicking a sidebar tag puts its search in the card-search box and applies it
+clicking a sidebar search row (tag, flag, card state, note type, saved search)
+puts its search in the card-search box and applies it
 (`FilteringMixin.set_search_query`, the same entry the saved-search menu
-uses); scrolling the tray highlights the sidebar; creating/deleting subdecks
+uses); a deck change, a refresh and closing the saved-search menu rebuild the
+sidebar's search rows (`_refresh_sidebar_searches`); scrolling the tray highlights the sidebar; creating/deleting subdecks
 refreshes both; the tray's `tags_changed` refreshes the sidebar's Tags section.
 
 **`layout.py`** — the panel builders `build_deck_panel`, `build_search_row` and

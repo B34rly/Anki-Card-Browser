@@ -112,6 +112,26 @@ def test_clicking_a_sidebar_tag_applies_its_search_without_the_debounce(
     assert not widget._search_timer.isActive()
 
 
+def test_a_search_saved_from_the_star_menu_appears_in_the_sidebar(
+    widget, fake_mw, monkeypatch
+):
+    from conftest import sidebar_labels, sidebar_row
+
+    def menu_in_which_the_user_saves(_widget, _anchor):  # the menu is modal
+        fake_mw.col.set_config("cardBrowser_saved_searches", {"Baking": "tag:baking"})
+
+    monkeypatch.setattr(
+        addon_module("viewer.filtering"), "open_saved_search_menu",
+        menu_in_which_the_user_saves,
+    )
+    saved = sidebar_row(widget._sidebar, "Saved Searches")
+    saved.setExpanded(True)
+    assert sidebar_labels(saved) == []
+
+    widget._saved_search_btn.click()
+    assert sidebar_labels(saved) == ["Baking"]
+
+
 def test_a_tag_added_in_the_tray_appears_in_the_open_tags_section(widget, fake_mw):
     from conftest import sidebar_labels, sidebar_row
 

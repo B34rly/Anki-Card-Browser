@@ -19,7 +19,17 @@ from aqt.qt import (
     pyqtSignal,
 )
 
+from ..core.sidebar_searches import (
+    any_flag_search,
+    any_notetype_search,
+    card_state_rows,
+    flag_rows,
+    notetype_rows,
+    saved_search_rows,
+    today_rows,
+)
 from .decks import DeckSection
+from .searches import SearchSection
 from .tags import TagSection
 
 # The tray's card drags carry their lead cids as comma-separated text.
@@ -77,7 +87,7 @@ class _DropTreeWidget(QTreeWidget):
 
 
 class SidebarTree(QWidget):
-    """The sidebar tree: a Decks section of subdecks and a Tags section.
+    """The sidebar tree: Anki's sections, with the subdecks under Decks.
 
     Emits `deck_selected` when a deck is clicked and `search_requested` when
     a row that stands for a search is.
@@ -87,7 +97,7 @@ class SidebarTree(QWidget):
     # Use 'object' for deck_id — Anki IDs are 64-bit and overflow C++ int
     deck_selected = pyqtSignal(object, str)
 
-    # Emits the Anki search string of a clicked row (a tag, "Untagged", …)
+    # Emits the Anki search string of a clicked row (a tag, a flag, …)
     search_requested = pyqtSignal(str)
 
     # Emits when a subdeck is created via the context menu
@@ -127,8 +137,20 @@ class SidebarTree(QWidget):
 
         # Sections in Anki's order. They exist before the tree's signals are
         # connected: the handlers route to them.
+        self._saved_searches: dict[str, str] = {}
+        saved = SearchSection(
+            self._tree, "Saved Searches",
+            lambda _col: saved_search_rows(self._saved_searches),
+        )
+        today = SearchSection(self._tree, "Today", today_rows)
+        flags = SearchSection(self._tree, "Flags", flag_rows, any_flag_search)
+        states = SearchSection(self._tree, "Card State", card_state_rows)
         self._decks = DeckSection(self._tree)
+        notetypes = SearchSection(
+            self._tree, "Note Types", notetype_rows, any_notetype_search
+        )
         self._tags = TagSection(self._tree)
+        self._search_sections = [saved, today, flags, states, notetypes, self._tags]
 
         self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._tree.customContextMenuRequested.connect(self._on_context_menu)
@@ -179,24 +201,38 @@ class SidebarTree(QWidget):
         self._tree.scrollToItem(item)
         self._tree.blockSignals(False)
 
-    # ── Tags section ──
+    # ── Search sections ──
 
     def refresh_tags(self) -> None:
         """The collection's tags may have changed: rebuild the Tags section."""
         self._tags.refresh()
 
+    def refresh_searches(self, saved_searches: dict[str, str]) -> None:
+        """Rebuild the sections of search rows other than Tags.
+
+        *saved_searches* is the current {name: query} store; the other
+        sections read the collection (flag names, note types) themselves.
+        """
+        self._saved_searches = dict(saved_searches)
+        for section in self._search_sections:
+            if section is not self._tags:
+                section.refresh()
+
     # ── Routing ──
 
     def _on_expand_changed(self, item: QTreeWidgetItem, expanded: bool) -> None:
-        if not self._tags.expansion_changed(item, expanded):
+        if not any(s.expansion_changed(item, expanded) for s in self._search_sections):
             self._decks.expansion_changed(item, expanded)
 
     def _on_item_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
         deck_id = self.deck_id_of(item)
         if deck_id is not None:
             self.deck_selected.emit(deck_id, self._decks.full_name(item))
-        elif search := self._tags.search_for(item):
-            self.search_requested.emit(search)
+            return
+        for section in self._search_sections:
+            if search := section.search_for(item):
+                self.search_requested.emit(search)
+                return
 
     def _on_context_menu(self, pos) -> None:
         if not self._edit_mode:

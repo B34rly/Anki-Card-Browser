@@ -18,7 +18,12 @@ from .filter_bar import (
     build_criteria,
     update_filter_chips,
 )
-from .searches import load_history, push_history
+from .searches import (
+    load_history,
+    load_saved_searches,
+    open_saved_search_menu,
+    push_history,
+)
 from .style import _SVG_ARROW_DOWN, _SVG_ARROW_UP, _svg_icon
 
 
@@ -80,6 +85,15 @@ class FilteringMixin:
         )
 
     # ── Search box ──
+
+    def _open_saved_searches(self) -> None:
+        open_saved_search_menu(self, self._saved_search_btn)
+        self._refresh_sidebar_searches()  # the menu can save and remove
+
+    def _refresh_sidebar_searches(self) -> None:
+        """Rebuild the sidebar's search rows from the collection as it is now."""
+        if mw.col is not None:
+            self._sidebar.refresh_searches(load_saved_searches(mw.col))
 
     def _focus_search(self) -> None:
         """Put the cursor in the card-search box (Ctrl+F, / from the page)."""
