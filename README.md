@@ -51,8 +51,9 @@ other add-ons show up automatically without a full reload.
   mark, change deck, change notetype, create a copy of the note (in Anki's Add
   dialog), and delete — from a per-card menu or the inspector.
   Every action shows a toast and is undoable with Ctrl+Z.
-- **Multiselect & bulk actions** — Ctrl/Cmd-click, Shift-click for ranges, or
-  Ctrl+A for everything in view; a bottom bar applies flags, suspend, bury,
+- **Multiselect & bulk actions** — Ctrl/Cmd-click, Shift-click for ranges,
+  Ctrl+A for everything in view, Ctrl+Alt+S to invert, or "Select notes" to add
+  the other cards of the selected notes; a bottom bar applies flags, suspend, bury,
   change deck, add tag, toggle mark, find & replace, change notetype, or delete
   to the whole selection.
 - **Find & replace** across the selected notes (with field scoping, regex, and

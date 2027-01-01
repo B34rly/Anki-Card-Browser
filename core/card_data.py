@@ -111,6 +111,18 @@ def get_note_cards(col, note_ids: Sequence[int]) -> dict[int, list[int]]:
     return result
 
 
+def get_sibling_cards(col, card_ids: Sequence[int]) -> list[int]:
+    """Every card of the notes behind *card_ids* (those cards included)."""
+    return [
+        cid for (cid,) in _query_in_chunks(
+            col,
+            "SELECT id FROM cards "
+            "WHERE nid IN (SELECT nid FROM cards WHERE id IN ({ph}))",
+            card_ids,
+        )
+    ]
+
+
 def get_flags_for_cards(col, card_ids: Sequence[int]) -> list[int]:
     """Return sorted distinct non-zero flag values present among the given cards."""
     if not card_ids:

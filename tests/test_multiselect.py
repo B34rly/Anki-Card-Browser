@@ -1,6 +1,8 @@
 """Multiselect bulk actions: bridge round trips and the live selection UI."""
 from __future__ import annotations
 
+from anki.cards import CardId
+
 from conftest import addon_module, deck_node
 from webview_harness import DomPage, spin
 
@@ -223,5 +225,120 @@ def test_dom_ctrl_click_selects_and_bulk_sends(qapp, tray, fake_mw):
             "{key: 'Escape', bubbles: true})); true"
         )
         assert page.run_js("document.querySelectorAll('.selected').length") == 0
+    finally:
+        page.close()
+
+
+# ── Invert selection / select notes ──
+
+
+def _selected_ids(page) -> set[int]:
+    return {int(i) for i in page.run_js("Array.from(_selected)")}
+
+
+def _marked_ids(page) -> set[int]:
+    """The units whose nodes show as selected."""
+    return {int(i) for i in page.run_js(
+        "Array.from(document.querySelectorAll('.selected')).map(_selId)"
+    )}
+
+
+def test_dom_invert_selection_over_unfilled_units(qapp, tray, fake_mw):
+    """Ctrl+Alt+S (Anki's shortcut) and the bar's button swap selected and
+    unselected among the visible units. No card has been filled here: the
+    page's unit ids are enough."""
+    cids = fake_mw.col._test_cids
+    everything = set(cids.values())
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        assert page.run_js("document.querySelectorAll('[data-cid]').length") == 0
+        page.run_js("setEditMode(true); true")
+        page.run_js(
+            f"toggleSelect(document.querySelector('[data-lazy=\"{cids['apple']}\"]')); true"
+        )
+        page.run_js(
+            "document.dispatchEvent(new KeyboardEvent('keydown', {key: 's',"
+            " ctrlKey: true, altKey: true, bubbles: true, cancelable: true})); true"
+        )
+        rest = everything - {cids["apple"]}
+        assert _selected_ids(page) == rest
+        assert _marked_ids(page) == rest
+        assert page.run_js(
+            "document.getElementById('selection-count').textContent"
+        ) == "4 selected"
+
+        page.run_js(
+            "document.querySelector("
+            "'#selection-bar button[onclick*=\"invertSelection\"]').click(); true"
+        )
+        assert _selected_ids(page) == {cids["apple"]}
+        assert _marked_ids(page) == {cids["apple"]}
+    finally:
+        page.close()
+
+
+def test_dom_invert_selection_leaves_collapsed_sections_out(qapp, tray, fake_mw):
+    """Like select-all, inverting reaches only what the user can see."""
+    col = fake_mw.col
+    cids = col._test_cids
+    alpha_did = col.decks.id_for_name("Parent::Alpha")
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        page.run_js("setEditMode(true); true")
+        page.run_js(
+            f"document.querySelector('.deck-section[data-deck-id=\"{alpha_did}\"]"
+            " .deck-body').classList.add('collapsed'); true"
+        )
+        page.run_js("invertSelection(); true")
+        assert _selected_ids(page) == {cids["apple"], cids["banana"], cids["elder"]}
+    finally:
+        page.close()
+
+
+def test_dom_select_notes_adds_the_sibling_cards_on_the_page(
+    qapp, tray, fake_mw, monkeypatch,
+):
+    """"Select notes" extends the selection to every card of the selected
+    cards' notes that the page shows; a sibling outside the page is not
+    counted."""
+    col = fake_mw.col
+    cids = col._test_cids
+    reversed_nt = col.models.by_name("Basic (and reversed card)")
+
+    def two_card_note(front: str) -> list[int]:
+        note = col.new_note(reversed_nt)
+        note["Front"], note["Back"] = front, "back"
+        col.add_note(note, col.decks.id("Parent"))
+        return list(note.card_ids())
+
+    fig, fig_reversed = two_card_note("fig tart")
+    grape, grape_elsewhere = two_card_note("grape jelly")
+    col.set_deck([CardId(grape_elsewhere)], col.decks.id("Elsewhere"))
+    tray.set_deck_tree(deck_node(col, "Parent"), "Parent")
+
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        page.run_js("setEditMode(true); true")
+        for cid in (fig, grape):
+            page.run_js(
+                f"toggleSelect(document.querySelector('[data-lazy=\"{cid}\"]')); true"
+            )
+        page.drain_pycmds()  # lazy-load requests: the units stay unfilled
+        page.run_js(
+            "document.querySelector("
+            "'#selection-bar button[onclick*=\"selectNotes\"]').click(); true"
+        )
+        for cmd in page.drain_pycmds():
+            if cmd.startswith("select_notes:"):
+                tray._on_bridge_cmd(cmd)
+        for js in tray._web.evals_matching("selectUnits("):
+            page.run_js(js + "; true")
+
+        assert _selected_ids(page) == {fig, fig_reversed, grape}
+        assert _marked_ids(page) == {fig, fig_reversed, grape}
+        assert cids["apple"] not in _selected_ids(page)
     finally:
         page.close()

@@ -7,9 +7,12 @@ contract (see tray.py).
 """
 from __future__ import annotations
 
+import json
+
 from aqt import mw
 
 from . import actions
+from ..core.card_data import get_sibling_cards
 
 
 class CardCommandsMixin:
@@ -67,6 +70,13 @@ class CardCommandsMixin:
             started = actions.apply_scheduling_action(self, col, action, card_ids)
         if started:
             self._web.eval("clearSelection()")
+
+    def _on_select_notes(self, col, payload: str) -> None:
+        """Selection bar: "<lead cids>". Answers with every card of the
+        selected units' notes; the page adds the ones that are its units."""
+        leads = [int(c) for c in payload.split(",") if c]
+        siblings = get_sibling_cards(col, self._builder.expand_group_cids(leads))
+        self._web.eval(f"selectUnits({json.dumps([str(c) for c in siblings])})")
 
     def move_units_to_deck(self, deck_id: int, cids_str: str) -> None:
         """Public entry for drops landing outside the page (the sidebar

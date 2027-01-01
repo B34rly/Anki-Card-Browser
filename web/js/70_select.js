@@ -67,6 +67,39 @@ function selectAll() {
 }
 /* Ctrl/Cmd+A is bound in web/js/75_keyboard.js. */
 
+/* Swap selected and unselected among the visible units (the same reach as
+   selectAll). With nothing selected this selects them all, as in Anki. */
+function invertSelection() {
+    if (!_editMode) return;
+    _setSelection(unitIds(true).filter(function(id) { return !_selected.has(id); }));
+}
+
+/* Ask Python for every card of the selected units' notes; it answers with
+   selectUnits(). */
+function selectNotes() {
+    if (!_editMode || _selected.size === 0) return;
+    pycmd('select_notes:' + Array.from(_selected).join(','));
+}
+
+/* Add to the selection those of *ids* that are visible units of this page. */
+function selectUnits(ids) {
+    var visible = new Set(unitIds(true));
+    _setSelection(Array.from(_selected).concat(ids.filter(function(id) {
+        return visible.has(id);
+    })));
+}
+
+/* Make *ids* the selection, and the nodes show it. */
+function _setSelection(ids) {
+    _selected = new Set(ids);
+    if (_selectAnchor !== null && !_selected.has(_selectAnchor)) _selectAnchor = null;
+    document.querySelectorAll('.selected').forEach(function(el) {
+        el.classList.remove('selected');
+    });
+    _reapplySelection(document);
+    updateSelectionBar();
+}
+
 function clearSelection() {
     if (!_selected || _selected.size === 0) { updateSelectionBar(); return; }
     _selected.clear();
