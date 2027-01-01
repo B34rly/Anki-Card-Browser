@@ -21,6 +21,8 @@ class CardCommandsMixin:
         """
         if action in ("add_tag", "remove_tag"):
             actions.prompt_tag_action(self, col, action, cids)
+        elif action == "toggle_mark":
+            actions.toggle_mark(self, col, cids)
         elif action == "change_deck":
             target = actions.prompt_change_deck(self, col, cids)
             if target is not None:
@@ -50,6 +52,8 @@ class CardCommandsMixin:
             started = actions.delete_cards(self, col, card_ids)
         elif action in ("add_tag", "remove_tag"):
             started = actions.prompt_tag_action(self, col, action, card_ids)
+        elif action == "toggle_mark":
+            started = actions.toggle_mark(self, col, card_ids)
         elif action == "find_replace":
             started = actions.prompt_find_replace(self, col, card_ids)
         elif action == "change_notetype":
