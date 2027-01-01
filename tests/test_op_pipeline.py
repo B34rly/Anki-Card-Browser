@@ -7,7 +7,7 @@ each was a confirmed staleness bug beforehand (ROADMAP §4 findings 3–5).
 """
 from __future__ import annotations
 
-from conftest import addon_module, deck_node
+from conftest import add_basic_note, addon_module, deck_node
 
 
 def test_partial_group_move_forces_full_render(tray, fake_mw, monkeypatch):
@@ -116,3 +116,64 @@ def test_table_mode_op_emits_filter_options(tray, fake_mw):
     tray._on_bridge_cmd(f"flag_2:{cid}")  # a card change
     assert flags_seen, "flags dropdown not refreshed after a table-mode op"
     assert 2 in flags_seen[-1]
+
+
+# ── The toolbar's flag and notetype lists follow each op ──
+
+
+def _external_op(**changed) -> None:
+    """Report a change made directly on the collection, as Anki does for an
+    op the tray did not start."""
+    from types import SimpleNamespace
+
+    from aqt import gui_hooks
+
+    flags = dict(card=False, note=False, deck=False, notetype=False,
+                 study_queues=False)
+    gui_hooks.operation_did_execute(SimpleNamespace(**{**flags, **changed}), None)
+
+
+def test_flag_list_follows_the_flags_in_the_tree(tray, fake_mw):
+    """The sample tree has one flagged card: banana, flag 1."""
+    from anki.cards import CardId
+
+    col = fake_mw.col
+    cids = col._test_cids
+    seen = []
+    tray.flags_updated.connect(seen.append)
+
+    tray._on_bridge_cmd(f"flag_4:{cids['elder']}")  # a flag new to the tree
+    assert seen[-1] == [1, 4]
+
+    tray._on_bridge_cmd(f"flag_0:{cids['banana']}")  # the last card with flag 1
+    assert seen[-1] == [4]
+
+    outside = add_basic_note(col, "Elsewhere", "kiwi", "x").card_ids()[0]
+    col.set_user_flag_for_cards(6, [CardId(outside)])
+    _external_op(card=True)
+    assert seen[-1] == [4]
+
+
+def test_notetype_list_follows_the_notetypes_in_the_tree(tray, fake_mw):
+    col = fake_mw.col
+    basic = (col.models.by_name("Basic")["id"], "Basic")
+    cloze = col.models.by_name("Cloze")
+    seen = []
+    tray.notetypes_updated.connect(seen.append)
+
+    def add_cloze(deck: str):
+        note = col.new_note(cloze)
+        note["Text"] = "{{c1::lemon}} curd"
+        col.add_note(note, col.decks.id(deck))
+        _external_op(card=True, note=True)
+        return note
+
+    add_cloze("Elsewhere")  # a notetype used outside the tree only
+    assert seen[-1] == [basic]
+
+    note = add_cloze("Parent::Beta")
+    assert seen[-1] == [basic, (cloze["id"], "Cloze")]
+
+    col.remove_notes([note.id])
+    _external_op(card=True, note=True)
+    assert seen[-1] == [basic]

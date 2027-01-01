@@ -51,7 +51,7 @@ class ChangeTracker:
         }
         return added, removed, moved, previous
 
-    def consume_modified(self, col, tree_deck_ids: list[int]):
+    def consume_modified(self, col, tree_deck_ids: list[int], notes: bool = True):
         """In-tree cards/notes modified since the last sweep, then advance.
 
         Returns ``(card_rows, nids, changed_anywhere)``: ``card_rows`` is
@@ -65,6 +65,10 @@ class ChangeTracker:
         Second-resolution overlap can re-report an item; refreshes are
         idempotent so that is harmless. The cards named since the last sweep
         are among ``card_rows`` wherever they are, and are then forgotten.
+
+        *notes* off leaves the notes out, for an op that reports no note
+        change: ``notes.mod`` has no index, so looking costs a read of the
+        whole table.
         """
         wm = self.mod_watermark
         self.mod_watermark = int(time.time())
@@ -78,7 +82,10 @@ class ChangeTracker:
             # No tree, or too many decks for one IN clause (SQLite parameter
             # limit) — fall back to whole-table sweeps; callers filter by nid.
             cards = col.db.all("SELECT id, nid FROM cards WHERE mod >= ?", wm)
-            nids = col.db.list("SELECT id FROM notes WHERE mod >= ?", wm)
+            nids = (
+                col.db.list("SELECT id FROM notes WHERE mod >= ?", wm)
+                if notes else []
+            )
             return cards + named, nids, True
         ph = ",".join("?" * len(dids))
         cards = col.db.all(
@@ -89,13 +96,13 @@ class ChangeTracker:
             f"SELECT id FROM notes WHERE mod >= ? AND id IN "
             f"(SELECT nid FROM cards WHERE did IN ({ph}))",
             wm, *dids,
-        )
+        ) if notes else []
         cards += named
         if cards or nids:
             return cards, nids, True
         changed = col.db.scalar(
-            "SELECT 1 FROM notes WHERE mod >= ? LIMIT 1", wm
-        ) or col.db.scalar(
             "SELECT 1 FROM cards WHERE mod >= ? LIMIT 1", wm
-        )
+        ) or (notes and col.db.scalar(
+            "SELECT 1 FROM notes WHERE mod >= ? LIMIT 1", wm
+        ))
         return [], [], bool(changed)

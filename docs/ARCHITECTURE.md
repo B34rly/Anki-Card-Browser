@@ -135,6 +135,9 @@ unit-test directly.
   `_query_in_chunks` helper).
 - `get_tags_for_decks(col, deck_ids)` — the tags of a whole deck tree, read by
   deck id (one pass over its notes); `get_tags_for_cards` is for a selection.
+- `get_flags_for_decks` / `get_notetypes_for_decks` — the flags and notetypes
+  present in a deck tree, read by deck id for the toolbar's lists after each
+  op: neither reads the tree's cards one id at a time.
 - `is_io_mid(col, mid)` — cached Image Occlusion notetype check; `clear_caches()`
   resets the cache on profile change.
 - `get_note_fields(col, nid)` / `get_card_template_names(col, nid)` — field-name/
@@ -512,9 +515,11 @@ bridge commands; the page update comes from the refresh pipeline.
   if the section is now entirely filtered out. On a deferred page it sends
   only the deck's own cards again, and only for a mounted section (see
   *Deferred sections*).
-- **Header counts and title**: `_refresh_header_counts`, `_refresh_all_header_counts`,
-  `_update_title` fetch metadata once per call and thread it through every
-  affected header.
+- **Header counts and title**: `_refresh_header_counts(col, deck_ids)` recounts
+  the headers of those decks and of the decks above them, from one metadata
+  fetch of their cards; no other header can have changed. `_update_title`
+  takes the tree's cards from the tracker's membership snapshot, which the
+  op's diff has just brought up to date.
 - **Tree lookups**: `_tree_deck_ids`, `_find_node_context`, `_ancestor_deck_ids`,
   and `deck_tags()`: the rendered tree's tags, read when called. No render
   reads them (on a large deck that costs as much as the rest of the render);
@@ -640,9 +645,10 @@ and the cards an op of the tray's own named.
   adopts *current* as the new `known_cards` snapshot, so it doubles as the
   record step: our own moves/adds/removes fold in exactly like an external
   change would, and the next diff won't re-report them.
-- `consume_modified(col, tree_deck_ids)` — in-tree cards/notes modified since the
-  last sweep (scoped via the indexed `cards.did` column), then advances the
-  watermark.
+- `consume_modified(col, tree_deck_ids, notes)` — in-tree cards/notes modified
+  since the last sweep (scoped via the indexed `cards.did` column), then
+  advances the watermark. Notes are looked at only for an op that reports a
+  note change: `notes.mod` has no index, so the look reads the whole table.
 
 **`theme.py`** — `get_state_colors()` → CSS custom-property values for the state
 colours, read from Anki's theme and injected into each page render.
@@ -913,7 +919,7 @@ The browser keeps itself in sync without full page reloads wherever possible.
        adds/move targets in the root deck's own card area;
     3. unless membership was already fully re-rendered, `changes.card` /
        `changes.note` → `_refresh_modified()`: ask the watermark which
-       cards/notes actually changed and `refresh_note()` each one in place —
+       cards (and, for `changes.note`, notes) actually changed and `refresh_note()` each one in place —
        this works no matter where the edit came from. If nothing matches the
        watermark (undo restores old mod times) or the change is bulk-sized,
        fall back to a full re-render;
@@ -1456,9 +1462,9 @@ apps) are additionally refused by the page's own dragover/drop handlers
 - **Single metadata fetch per render** — a full deck-tree render fetches card
   metadata once for the whole subtree and threads it through every section's count
   and item builders, instead of re-querying per section (which was O(N × depth)).
-  Targeted refreshes fetch fresh metadata once for the affected scope (e.g. header
-  count updates fetch the topmost ancestor's subtree once and reuse it for every
-  header on the path).
+  Targeted refreshes fetch fresh metadata once for the affected scope (header
+  count updates fetch the cards of the decks that lost or gained a card and of
+  the decks above them, once, and reuse them for every header on those paths).
 - **Single filter pass per render** — content/tag/state/criteria filters run once
   over the whole subtree (`compute_allowed`); sections intersect against the
   result instead of re-running search SQL per section.
@@ -1474,8 +1480,9 @@ apps) are additionally refused by the page's own dragover/drop handlers
   changes, or changes touching the tree root or a rendered group fall back to
   a full render. This holds at any deck size, deferred sections included (see
   *Refresh Strategy*). What an op still costs in proportion to the tree is
-  Python's side: the membership diff, the header counts and the toolbar's
-  flag and notetype lists each read the whole tree.
+  the membership diff (one indexed read of the tree's card and deck ids) and,
+  for an op that changes notes, the sweep of `notes.mod`. Header counts, the
+  title and the toolbar's flag and notetype lists do not read the tree.
 
 ## Testing
 
