@@ -13,17 +13,6 @@ import pytest
 from conftest import add_basic_note, addon_module, install_fake_mw
 
 
-@pytest.fixture
-def widget(qapp, fake_mw, fake_webview_cls, monkeypatch):
-    tray_mod = addon_module("tray.tray")
-    monkeypatch.setattr(tray_mod, "TrayWebView", fake_webview_cls)
-    widget_mod = addon_module("viewer.widget")
-    w = widget_mod.CardBrowserWidget()
-    w._populate_combo()  # normally deferred via QTimer.singleShot
-    yield w
-    w.cleanup()
-
-
 def test_widget_constructs_and_renders(widget, fake_mw):
     assert widget.tray._tree_root is not None
     assert "Parent" in widget.tray.title

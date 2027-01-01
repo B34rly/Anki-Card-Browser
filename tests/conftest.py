@@ -359,3 +359,15 @@ def tray(qapp, fake_mw, fake_webview_cls, monkeypatch):
     t.set_deck_tree(node, "Parent")
     yield t
     t.cleanup()
+
+
+@pytest.fixture
+def widget(qapp, fake_mw, fake_webview_cls, monkeypatch):
+    """The whole CardBrowserWidget on the sample collection, deck 'Parent'."""
+    tray_mod = addon_module("tray.tray")
+    monkeypatch.setattr(tray_mod, "TrayWebView", fake_webview_cls)
+    widget_mod = addon_module("viewer.widget")
+    w = widget_mod.CardBrowserWidget()
+    w._populate_combo()  # normally deferred via QTimer.singleShot
+    yield w
+    w.cleanup()
