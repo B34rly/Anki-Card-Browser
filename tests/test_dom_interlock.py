@@ -284,7 +284,8 @@ def test_chunk_changed_in_a_collapsed_section_interlocks_when_it_is_expanded(
 
 def _build_chunks(page, chunks) -> None:
     """Replace the deck's cards by chunks of bare units with given spans:
-    (id, rows) or (id, rows, columns) each. They count as measured."""
+    (id, rows), (id, rows, columns) or (id, rows, columns, placeholder) each.
+    They count as measured."""
     page.run_js(
         f"""(function(chunks) {{
             var cards = document.querySelector('.deck-cards');
@@ -294,11 +295,13 @@ def _build_chunks(page, chunks) -> None:
                 chunk.className = 'card-chunk';
                 units.forEach(function(u) {{
                     var unit = document.createElement('div');
-                    unit.className = 'card-frame';
+                    unit.className = 'card-frame' + (u[3] ? ' card-placeholder' : '');
                     unit.id = 'card-' + u[0];
                     unit.setAttribute('data-cid', u[0]);
                     unit.style.gridRow = 'span ' + u[1];
                     if (u[2]) unit.style.gridColumn = 'span ' + u[2];
+                    /* A placeholder's own height is not in the way. */
+                    unit.style.minHeight = '0';
                     unit.setAttribute('data-measured-width', width);
                     chunk.appendChild(unit);
                 }});
@@ -489,6 +492,40 @@ def test_change_in_the_chunk_before_moves_no_filled_card_against_the_others(
         )
 
 
+def test_image_that_arrives_in_the_chunk_before_moves_the_filled_cards_as_one(
+    seam_tray, fake_mw
+):
+    """A picture in a card of the first chunk loads after both chunks are
+    filled and makes its card taller. The second chunk's cards, interleaved
+    with the first chunk's end, go down together and keep their arrangement."""
+    keys = _keys(seam_tray)
+    second = keys[CHUNK:2 * CHUNK]
+    picture = (
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'"
+        " width='200' height='400'/%3E"
+    )
+    with _open(seam_tray, fake_mw.col) as page:
+        _fill(seam_tray, [page], keys[:2 * CHUNK])
+        before = _boxes(page)
+        assert set(_interleaved(page)) & set(second)
+        page.run_js(
+            f"""(function(unit) {{
+                var img = document.createElement('img');
+                img.src = {js_str(picture)};
+                unit.querySelector('.card-content').appendChild(img);
+                layoutGridOnImages(unit.parentNode);
+            }})({_unit_js(keys[3])}); true"""
+        )
+        spin(300)
+        after = _boxes(page)
+        assert after[keys[3]][3] > before[keys[3]][3] + 300
+        steps = {(after[k][0] - before[k][0], after[k][1] - before[k][1]) for k in second}
+        assert len(steps) == 1
+        (across, down), = steps
+        assert across == 0 and down > 0
+        assert _intersecting(page) == []
+
+
 @pytest.mark.parametrize("scale", [1.03, 0.9])
 def test_card_drawn_larger_or_smaller_is_kept_in_the_cells_it_has(
     seam_tray, fake_mw, scale
@@ -575,6 +612,38 @@ def test_filled_chunk_follows_a_chunk_that_got_shorter(seam_tray, fake_mw):
             "parseFloat(getComputedStyle(document.querySelector('.card-chunk')).rowGap)"
         )
         assert after["wide"][1] - (after["short"][1] + after["short"][3]) == gap
+        assert _intersecting(page) == []
+
+
+def test_filled_chunk_stays_put_when_placeholders_before_it_are_packed_anew(
+    seam_tray, fake_mw
+):
+    """Three chunks, each under a full-width unit, in three columns. A fourth
+    unit of the first chunk goes into the hole at its end. The second chunk,
+    all placeholders, is packed anew around that and starts at another row
+    of the first. The third chunk's filled card goes by where the units
+    before it are, not by where their chunk starts, and does not move."""
+    with _open(seam_tray, fake_mw.col) as page:
+        _build_chunks(page, [
+            [("a1", 10, 3), ("a2", 10), ("a3", 10)],
+            [("b1", 6, 3, True), ("b2", 12, 1, True)],
+            [("c1", 6, 3), ("c2", 5, 1, True)],
+        ])
+        spin(100)
+        before = _boxes(page)
+        page.run_js(
+            """(function(first) {
+                var unit = first.lastElementChild.cloneNode();
+                unit.id = 'card-a4';
+                unit.setAttribute('data-cid', 'a4');
+                first.appendChild(unit);
+                chunkChanged(first);
+            })(document.querySelector('.card-chunk')); true"""
+        )
+        spin(100)
+        after = _boxes(page)
+        assert after["a4"][1] == before["a3"][1] and after["a4"][0] > before["a3"][0]
+        assert after["c1"] == before["c1"]
         assert _intersecting(page) == []
 
 
