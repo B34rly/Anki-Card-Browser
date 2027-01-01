@@ -98,6 +98,7 @@ function fillNoteCards(gk, html) {
     if (body) {
         body.innerHTML = html;
         highlightMatches(body);
+        unitResized(body);
     }
 }
 

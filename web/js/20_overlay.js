@@ -170,6 +170,7 @@ function toggleNoteCards(e, gk) {
             if (cidsAttr) pycmd('lazy_load_note_cards:' + cidsAttr);
         }
     }
+    unitResized(body);
 }
 /* ── In-place field editing (part of the detail view itself) ──
    Every card/note detail carries a #detail-fields section: contenteditable

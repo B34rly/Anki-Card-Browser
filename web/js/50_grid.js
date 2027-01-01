@@ -96,6 +96,12 @@ function relayoutChunk(chunk) {
     layoutGridOnImages(chunk);
 }
 
+/* Something inside a unit (*el*) changed the unit's height. */
+function unitResized(el) {
+    var chunk = el.closest('.card-chunk');
+    if (chunk) relayoutChunk(chunk);
+}
+
 /* Initial layout + resize handler */
 layoutAllGrids();
 document.querySelectorAll('.card-chunk').forEach(layoutGridOnImages);
