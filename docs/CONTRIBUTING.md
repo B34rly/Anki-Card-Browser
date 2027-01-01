@@ -177,6 +177,75 @@ filled cards blocks the page for minutes. The generated deck comes from
 The full-size run is not part of the test suite. `tests/test_load_benchmark.py`
 checks the generator and the script on a few dozen cards.
 
+### Checking in a real Anki
+
+The test suite never starts Anki: its pages run in a bare web engine, without
+Anki's own stylesheet, bridge, dialogs or main window. `tests/real_anki/`
+covers that gap. It starts the installed Anki headless, with the add-on
+loaded from a checkout, and drives it like a user: real mouse clicks and key
+presses on the page and on the Qt controls, Anki's own dialogs answered.
+
+```
+tests/real_anki/run.sh                           # a generated deck of 300 cards
+tests/real_anki/run.sh --deck big                # a generated deck of 35,000
+tests/real_anki/run.sh --deck empty
+tests/real_anki/run.sh --collection copy.anki2   # a copy of a real collection
+tests/real_anki/run.sh --worktree ../other-checkout --only 'flag|undo'
+```
+
+It needs `bwrap`, `Xvfb`, `xdotool` and an installed Anki (`--anki` names its launcher),
+and is not part of the test suite or of CI. `run.sh --help` lists the options.
+A run prints one line per scenario and leaves `results.json`, a screenshot per
+step and Anki's log in its results folder.
+
+**Safety.** The run must never touch a real Anki profile, and `run.sh` is the
+only way to start it. The rules are at the top of that file; in short:
+
+- Anki runs inside `bwrap` with an empty folder mounted over the real
+  `Anki2` data folder, everything else read-only, no network, and a test user
+  name. The sandbox checks that the data folder is empty before it starts
+  anything, and stops if it is not.
+- Anki always gets `-b` with a throwaway base folder inside the run's results
+  folder; `HOME` points there too.
+- A collection is only ever used as a copy. `--collection` refuses a file
+  inside the real data folder: copy it out with `cp` first and pass the copy.
+  Screenshots and results of such a run can show card content, so keep them
+  out of commits, reports and PR text.
+- Do not put a checkout or a link to one in a real `addons21` folder to try
+  something out; use the runner.
+
+**How it is built.** `prepare_base.py` writes the throwaway base: a profile,
+the collection (generated ones are `tests/synthetic_deck.py` plus what
+`driver/fixtures.py` adds, cached in the scratch folder), and links to the
+add-on and to `driver/`, which Anki loads as a second add-on. The driver
+(`driver/engine.py`) runs the scenarios in `driver/scenarios/` one after
+another on Anki's main thread once the profile is open, then quits Anki.
+
+A scenario is a generator that takes the driver's `Context` and yields steps
+(`driver/steps.py`): a wait, a condition, a JS expression to evaluate in a
+page. Nothing in it may block, since Anki's event loop has to keep running;
+a control that opens a modal dialog is clicked with `ctx.press`, which
+returns at once. Input is real: `ctx.click` and `ctx.key` send mouse and key
+events to the page, and `ctx.x_key` sends a key through the X server, which
+is what a `QShortcut` needs in order to fire. Each scenario records:
+
+- failures: `ctx.check` and failed steps, any JS console error or `Uncaught`
+  message from any page, any Python traceback, any window left open;
+- `ctx.metric` numbers, `ctx.note` remarks and `ctx.shot` screenshots;
+- the bridge messages the pages sent, as evidence of what a click did.
+
+A scenario that cannot be driven as a user would says so with `NotDriven` or
+a note; it must not be made to pass another way. One that overruns its time
+limit is reported and the next one starts; if Anki's main thread itself stops,
+the driver writes what it has and the stack to `frozen-stack.txt` and exits,
+and `run.sh` kills the sandbox at its own `--timeout` whatever happens.
+
+To add a scenario, write the generator in the module of `driver/scenarios/`
+for its subject, start it with `ready(ctx)` (the browser open, nothing left
+over from the scenario before), and add it to `SCENARIOS`. Scenarios must
+work on any deck: take cards from the page, not from the fixtures, unless the
+check is about the fixtures.
+
 ## Conventions
 
 - **No external dependencies** — only Anki / aqt / PyQt.
