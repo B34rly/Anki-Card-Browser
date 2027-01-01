@@ -158,7 +158,10 @@ def test_card_replaced_in_place_brings_its_stylesheet(
     try:
         page.wait_loaded()
         page.drain_pycmds()  # leave the grid unfilled
-        styled_tray._on_bridge_cmd(f"flag_1:{cid}")
+        # Suspending stamps the card's mod time, which is how the tray finds
+        # the one card to replace. Flagging does not: the tray then renders
+        # the page again unless the card was also created that same second.
+        styled_tray._on_bridge_cmd(f"suspend:{cid}")
         replay_evals(page, styled_tray)
         assert colors(page, f'[data-cid="{cid}"] .hue-blue') == [BLUE]
         assert sheets_containing(page, BLUE_RULE) == 1
@@ -297,7 +300,8 @@ def test_changed_stylesheet_replaces_the_one_on_the_page(
         notetype = styled_col.models.by_name("Red")
         notetype["css"] = f".hue-red {{ color: {GREEN}; }}"
         styled_col.models.update_dict(notetype)
-        styled_tray._on_bridge_cmd(f"flag_1:{cid}")
+        # Suspended, not flagged: see the in-place replace test above.
+        styled_tray._on_bridge_cmd(f"suspend:{cid}")
         replay_evals(page, styled_tray)
         assert colors(page, ".card-content .hue-red") == [GREEN] * 4
         assert sheets_containing(page, RED_RULE) == 0
