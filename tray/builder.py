@@ -14,6 +14,10 @@ its own grid, so that filling or moving a card re-lays out one chunk and not
 the deck. Chunking counts units, so a group is never split. Every build here
 produces full chunks; the page keeps them bounded between builds
 (web/js/55_chunks.js).
+
+The container of a deck's cards also carries the ids of its units in render
+order (data-units). The page takes them as the deck's unit order
+(web/js/35_units.js) and does not read order or membership off the unit nodes.
 """
 from __future__ import annotations
 
@@ -282,24 +286,27 @@ class PageBuilder:
     # ── Item lists (one deck's own cards) ──
 
     def build_items(self, ctx: RenderContext, card_ids: Sequence[int]) -> str:
-        """The chunks holding these cards, as the display mode's units."""
+        """The .deck-cards container for these cards, as the display mode's
+        units: their ids in order (data-units) and their HTML in chunks."""
         if self.display_mode == "notes":
             units = self._build_notes_items(ctx, card_ids)
         else:
             units = self._build_cards_items(ctx, card_ids)
-        # No whitespace between chunks: a container that lost its last chunk
-        # has to match :empty.
-        return "".join(
+        ids = ",".join(str(unit_id) for unit_id, _ in units)
+        # No whitespace around the chunks: a container that lost its last
+        # chunk has to match :empty.
+        chunks = "".join(
             '<div class="card-chunk">'
-            + "\n".join(units[start : start + CHUNK_UNITS])
+            + "\n".join(html for _, html in units[start : start + CHUNK_UNITS])
             + "</div>"
             for start in range(0, len(units), CHUNK_UNITS)
         )
+        return f'<div class="deck-cards" data-units="{ids}">{chunks}</div>'
 
     def _build_cards_items(
         self, ctx: RenderContext, card_ids: Sequence[int]
-    ) -> list[str]:
-        """One HTML string per unit in cards mode: lazy placeholders, or full
+    ) -> list[tuple[int, str]]:
+        """(unit id, HTML) per unit in cards mode: lazy placeholders, or full
         card frames when ctx.eager (small filtered result sets)."""
         col, meta, today = ctx.col, ctx.meta, ctx.today
 
@@ -320,31 +327,31 @@ class PageBuilder:
             else:
                 order.append(("card", cid))
 
-        parts: list[str] = []
+        parts: list[tuple[int, str]] = []
         for kind, eid in order:
             if kind == "note":
                 group_cids = note_groups[eid]
-                self.io_groups[group_cids[0]] = group_cids
+                unit_id = group_cids[0]
+                self.io_groups[unit_id] = group_cids
                 io_badge = f'<span class="io-badge">{len(group_cids)} occlusion cards</span>'
                 html = self._group_placeholder(meta, today, group_cids, io_badge)
-                if ctx.eager:
-                    html = self._eager_html(col, group_cids[0], html)
             else:
+                unit_id = eid
                 html = self._card_placeholder(meta, today, eid)
-                if ctx.eager:
-                    html = self._eager_html(col, eid, html)
-            parts.append(html)
+            if ctx.eager:
+                html = self._eager_html(col, unit_id, html)
+            parts.append((unit_id, html))
 
         return parts
 
     def _build_notes_items(
         self, ctx: RenderContext, card_ids: Sequence[int]
-    ) -> list[str]:
-        """One HTML string per unit in notes mode: lazy placeholders, or full
+    ) -> list[tuple[int, str]]:
+        """(unit id, HTML) per unit in notes mode: lazy placeholders, or full
         group frames when ctx.eager (small filtered result sets)."""
         col, meta, today = ctx.col, ctx.meta, ctx.today
         groups = group_cards_by_note(col, card_ids, meta)
-        parts: list[str] = []
+        parts: list[tuple[int, str]] = []
 
         for ng in groups:
             if ng.is_io:
@@ -366,7 +373,7 @@ class PageBuilder:
                 )
             if ctx.eager:
                 html = self._eager_html(col, ng.cids[0], html)
-            parts.append(html)
+            parts.append((ng.cids[0], html))
 
         return parts
 
@@ -388,12 +395,15 @@ class PageBuilder:
             [c for c in own_cids if ctx.allowed is None or c in ctx.allowed],
             ctx.meta, ctx.today, ctx.filters,
         )
-        # In deferred mode the body ships empty — don't build (or sort into
-        # group maps) what mount_section will rebuild on approach anyway.
-        cards_html = (
-            self.build_items(ctx, own_items)
-            if own_items and not ctx.deferred else ""
-        )
+        # In deferred mode the body ships empty (data-mount) and is replaced
+        # by mount_section when it nears the viewport — don't build (or sort
+        # into group maps) what that will rebuild anyway.
+        if ctx.deferred and own_items:
+            cards_container = (
+                f'<div class="deck-cards deferred" data-mount="{deck_id}"></div>'
+            )
+        else:
+            cards_container = self.build_items(ctx, own_items)
 
         children_html = ""
         for child in node.children:
@@ -416,15 +426,6 @@ class PageBuilder:
         name_html = format_deck_path(full_path)
         d = min(depth, 4)
         sc_html = self.state_counts_html(col, all_cids, ctx.meta, ctx.today)
-
-        # Deferred mode: the body ships empty (data-mount) and is filled by
-        # mount_section when it nears the viewport.
-        if ctx.deferred and own_items:
-            cards_container = (
-                f'<div class="deck-cards deferred" data-mount="{deck_id}"></div>'
-            )
-        else:
-            cards_container = f'<div class="deck-cards">{cards_html}</div>'
 
         plus_menu = (
             f'<div class="plus-menu" id="plus-menu-{deck_id}">'

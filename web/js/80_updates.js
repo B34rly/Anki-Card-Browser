@@ -7,6 +7,7 @@ function replaceSection(deckId, html) {
     var neo = tmp.firstElementChild;
     if (!neo) return;
     old.parentNode.replaceChild(neo, old);
+    adoptUnitLists(neo);
     /* Re-register the scroll-spy observer for every header in the rebuilt subtree
        (_build_section is recursive, so child subsection headers are new too). */
     if (window._spyObserve) {
@@ -68,6 +69,9 @@ function _swapUnit(old, id, html) {
 }
 function _removeUnit(el, id) {
     if (el) {
+        /* An inner card of an expanded note group is not a unit: its group
+           stays one. */
+        if (!el.closest('.note-cards-body')) forgetUnit(id);
         var chunk = el.closest('.card-chunk');
         el.remove();
         if (chunk) dropEmptyChunk(chunk);
@@ -89,20 +93,18 @@ function removeGroup(leadCid) { _removeUnit(_groupEl(leadCid), leadCid); }
    instead of rebuilding both sections — a rebuild re-mounts every card and
    re-decodes images, which reads as a flash. *afterIds* are the cids that
    follow the unit in the target's render order; the unit lands before the
-   first one that resolves to a rendered unit in that container (non-lead
-   group members resolve to nothing and are skipped), or at the end. The
-   moved node keeps its lazy observer and selection state for free. */
+   first one that is a unit of that container (non-lead group members are
+   not, and are skipped), or at the end: first in the unit order
+   (35_units.js), then its node. The moved node keeps its lazy observer and
+   selection state for free. */
 function moveUnit(id, kind, targetDid, afterIds) {
-    var el = kind === 'group' ? _groupEl(id) : _cardEl(id);
     var sec = document.querySelector('[data-deck-id="' + targetDid + '"]');
     var target = sec ? sec.querySelector(':scope > .deck-body > .deck-cards') : null;
-    if (!el || !target) return;  /* converges via the next targeted refresh */
-    var anchor = null;
-    for (var i = 0; i < afterIds.length && !anchor; i++) {
-        var cand = _cardEl(afterIds[i]) || _groupEl(afterIds[i]);
-        if (cand && cand.parentNode.parentNode === target) anchor = cand;
-    }
-    placeUnit(target, el, anchor);
+    if (!target) return;  /* converges via the next targeted refresh */
+    var before = moveUnitId(id, target, afterIds);
+    if (before === false) return;
+    var el = kind === 'group' ? _groupEl(id) : _cardEl(id);
+    if (el) placeUnit(target, el, before === null ? null : unitEl(before));
 }
 
 /* ── Scroll position reporting + restore across full re-renders ──

@@ -69,7 +69,7 @@ function _kbBulk(action) {
        expands group leads, exactly like the selection bar. An active
        selection is the target (the focused unit is just the toggle cue);
        otherwise the focused unit alone. */
-    var el = _kbEl(_kbFocusId);
+    var el = _kbFocusedEl();
     if (!el) return;
     var ids = (typeof _selected !== 'undefined' && _selected.size > 0)
         ? Array.from(_selected).join(',')
@@ -118,16 +118,18 @@ var KEYMAP = [
     {hint: 'Enter', desc: 'Open detail', ctx: ['grid'],
      match: function(e) { return _plain(e, ['Enter']); },
      run: function(e) {
-         var el = _kbEl(_kbFocusId);
-         if (!el) return;
+         var id = _kbFocused();
+         if (id === null) return;
          e.preventDefault();
-         _kbOpen(el);
+         /* Python shows the detail kind the id stands for: a note group's
+            lead gets the note detail. */
+         _cmd('card_detail:' + id);
      }},
 
     {hint: 'Space', desc: 'Select / deselect', ctx: ['grid'], edit: true,
      match: function(e) { return _plain(e, [' ']); },
      run: function(e) {
-         var el = _kbEl(_kbFocusId);
+         var el = _kbFocusedEl();
          if (!el) return;
          e.preventDefault();
          toggleSelect(el);
@@ -151,8 +153,8 @@ var KEYMAP = [
     {hint: 'E', desc: 'Edit card', ctx: ['grid'], edit: true,
      match: function(e) { return _plain(e, ['e']); },
      run: function() {
-         var el = _kbEl(_kbFocusId);
-         if (el) _cmd('edit_card:' + _unitDetailId(el));
+         var id = _kbFocused();
+         if (id !== null) _cmd('edit_card:' + id);
      }},
 
     {hint: 'Del', desc: 'Delete', ctx: ['grid'], edit: true,
@@ -194,21 +196,24 @@ document.addEventListener('keydown', function(e) {
 /* ── Grid focus ring ── */
 var _kbFocusId = null;
 
+/* The focused unit's id while the user can still reach it, else null:
+   filtered-out cards are not units of the page, and units inside a collapsed
+   section aren't navigable (the same rule as selectAll). */
+function _kbFocused() {
+    return _kbFocusId !== null && hasUnit(_kbFocusId, true) ? _kbFocusId : null;
+}
+
+/* Its node, for the actions that read or mark it. */
+function _kbFocusedEl() {
+    var id = _kbFocused();
+    return id === null ? null : unitEl(id);
+}
+
+/* The nodes the ring can be moved to by position. */
 function _kbUnits() {
-    /* Same visibility rule as selectAll: filtered-out cards aren't in the
-       DOM, and units inside a collapsed section aren't navigable. */
     return _detailUnits().filter(function(el) {
         return !el.closest('.deck-body.collapsed');
     });
-}
-
-function _kbEl(id) {
-    if (id === null) return null;
-    var units = _kbUnits();
-    for (var i = 0; i < units.length; i++) {
-        if (_unitDetailId(units[i]) == id) return units[i];
-    }
-    return null;
 }
 
 function _kbSetFocus(el) {
@@ -226,9 +231,7 @@ function _kbSetFocus(el) {
    toggleSelect and toggleMenu. Inner cards of a note group aren't units. */
 function _kbFollowGesture(el) {
     var unit = el && el.closest
-        ? el.closest('.card-frame[data-cid], .note-group[data-group-lead], '
-            + '.card-placeholder[data-lazy], .card-row[data-cid]')
-        : null;
+        ? el.closest(_unitSelector()) : null;
     if (unit && unit.closest('.note-cards-body')) {
         /* An inner card of an expanded note group isn't a unit — focus the
            enclosing group instead. */
@@ -251,9 +254,19 @@ function _reapplyKbFocus(root) {
 }
 
 function _kbMove(dx, dy) {
+    var focused = _kbFocused();
+    if (focused !== null && dx) {
+        /* Left/right follow the unit order. The ring and the scroll need the
+           neighbour's node. */
+        var next = unitStep(focused, dx, true);
+        var nextEl = next === null ? null : unitEl(next);
+        if (nextEl) _kbSetFocus(nextEl);
+        return;
+    }
+    /* The rest goes by position on screen, which only nodes have. */
     var units = _kbUnits();
     if (!units.length) return;
-    var cur = _kbEl(_kbFocusId);
+    var cur = focused === null ? null : unitEl(focused);
     if (!cur) {
         /* No ring yet (or its unit vanished): start at the first unit in or
            below the viewport. */
@@ -264,11 +277,6 @@ function _kbMove(dx, dy) {
             }
         }
         _kbSetFocus(units[0]);
-        return;
-    }
-    if (dx) {
-        var next = units[units.indexOf(cur) + dx];
-        if (next) _kbSetFocus(next);
         return;
     }
     /* Vertical: nearest unit whose centre lies in the travel direction —
@@ -288,15 +296,6 @@ function _kbMove(dx, dy) {
         if (score < bestScore) { bestScore = score; best = el; }
     });
     if (best) _kbSetFocus(best);
-}
-
-function _kbOpen(el) {
-    if (el.hasAttribute('data-group-lead')) {
-        _cmd('note_detail:' + _unitDetailId(el));
-    } else {
-        /* Python re-dispatches group leads to the right detail kind. */
-        _cmd('card_detail:' + _unitDetailId(el));
-    }
 }
 
 /* ── Shortcut cheat-sheet (?) — rendered from KEYMAP ── */

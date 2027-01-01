@@ -164,9 +164,7 @@ class RenderMixin:
             self._builder.build_root_header(root_node.deck_id)
             if root_node.deck_id else ""
         )
-        if root_cards:
-            body += f'<div class="deck-cards">{root_cards}</div>'
-        body += child_sections
+        body += root_cards + child_sections
         if self._filters.active and not visible:
             # Sections without hits are hidden entirely, so a zero-match
             # filter would otherwise leave a silent, blank page.
@@ -428,7 +426,7 @@ class RenderMixin:
         self._web.eval(js)
 
     def _on_mount_section(self, col, payload: str) -> None:
-        """Serve a deferred section body (the deck's own cards) on approach.
+        """Serve a deferred section's cards container on approach.
 
         Filters are recomputed for just this deck's own cids — every filter
         is a per-card predicate, so the result matches what the full-tree
@@ -456,7 +454,7 @@ class RenderMixin:
             col=col, meta=meta, today=today, filters=self._filters,
             allowed=allowed, eager=False, collapsed=self._collapsed_decks,
         )
-        html = self._builder.build_items(ctx, items) if items else ""
+        html = self._builder.build_items(ctx, items)
         self._web.eval(f"mountSection({deck_id}, {json.dumps(html)})")
 
     def _on_lazy_load(self, col, payload: str) -> None:
