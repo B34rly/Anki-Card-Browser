@@ -1477,9 +1477,11 @@ grid back; its header is the contract, this is the overview.
   Pins last until the chunk's own next change. When every unit is measured
   anew (`chunksRemeasured`: width, density, font) all interlocks are dropped
   and built again by the pass after the layout, as a spacer may name a column
-  that no longer exists. While a pass changes chunks, the reader's place (the
-  first filled unit on screen of the last chunk on screen) is held by
-  scrolling.
+  that no longer exists. While a pass changes chunks, the reader's place is
+  held by scrolling: the first unit on screen, of the last chunk on screen
+  that has one, which an earlier pass left in place. A card filled in the
+  same task is never held (the pass may pack it anywhere), and a pass that
+  finds no such unit scrolls nothing.
 - **Pointer.** Chunk boxes overlap; units never do. Every unit is a
   `.card-frame`, which is positioned, and so lies above every chunk box for
   painting and for the pointer: a later chunk's box does not cover an earlier

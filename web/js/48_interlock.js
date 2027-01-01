@@ -67,8 +67,10 @@
    measured anew (chunksRemeasured: another width, density or font). That
    drops every interlock at once, as a spacer may name a column that no
    longer exists; the pass after the layout builds them again.
-   While a pass changes chunks, the first filled unit on screen of the last
-   chunk on screen is held at its place in the window by scrolling.
+   While a pass changes chunks, the reader's place is held in the window by
+   scrolling: the first unit on screen, of the last chunk on screen that has
+   one, which an earlier pass left in place. A pass that finds no such unit on
+   screen scrolls nothing.
 
    Overlap. The boxes of interlocked chunks overlap, the units never do. A
    chunk's box has no background and its units are positioned (.card-frame),
@@ -417,7 +419,11 @@ function _interlockUnpin(chunk) {
     });
 }
 
-/* Before the first change of a pass: note where the reader's place is. */
+/* Before the first change of a pass: note where the reader's place is. That
+   is a unit an earlier pass left in place: what the pass itself does to
+   such a unit (its chunk pushed down, its group moved, or its chunk packed
+   anew) is what the reader would otherwise see as a jump. A unit filled in this task is packed
+   anywhere by the pass, and is nobody's place yet. */
 function _interlockHold() {
     if (_interlockHeld) return;
     var unit = null;
@@ -427,7 +433,7 @@ function _interlockHold() {
         if (box.bottom <= 0 || box.top >= window.innerHeight) continue;
         if (chunks[i].closest('.deck-body.collapsed')) continue;
         unit = Array.prototype.find.call(chunks[i].children, function(el) {
-            if (el.classList.contains('card-placeholder')) return false;
+            if (!_interlockPlaced.has(el)) return false;
             var b = el.getBoundingClientRect();
             return b.bottom > 0 && b.top < window.innerHeight;
         }) || null;

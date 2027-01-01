@@ -551,6 +551,41 @@ def test_fill_above_the_window_keeps_the_readers_place(seam_tray, fake_mw):
         assert _intersecting(page) == []
 
 
+# The filled units on screen, by where they are in the window.
+_SHOWN_JS = """(function() {
+    var shown = {};
+    document.querySelectorAll('.card-chunk > :not(.card-placeholder)').forEach(function(unit) {
+        var r = unit.getBoundingClientRect();
+        if (r.bottom > 0 && r.top < innerHeight) shown[_selId(unit)] = Math.round(r.top);
+    });
+    return shown;
+})()"""
+
+
+def test_fill_at_the_readers_place_does_not_scroll_the_page(seam_tray, fake_mw):
+    """The reader is at the seam: the first chunk is filled but for its last
+    card, and a placeholder of the second chunk is at the middle of the
+    window. One fill brings that last card and cards of the second chunk,
+    which are packed into the holes of the first, some near the top of the
+    page. The page stays where it is, and so does every card that was shown."""
+    keys = _keys(seam_tray)
+    with _open(seam_tray, fake_mw.col, height=700) as page:
+        _fill(seam_tray, [page], keys[:CHUNK - 1])
+        at_seam = [k for k in _interleaved(page) if k in keys[CHUNK:2 * CHUNK]]
+        page.run_js(f"{_unit_js(at_seam[0])}.scrollIntoView({{block: 'center'}}); true")
+        spin(300)
+        scrolled = page.run_js("scrollY")
+        assert scrolled > 300
+        shown = page.run_js(_SHOWN_JS)
+        assert shown
+
+        _fill(seam_tray, [page], keys[CHUNK - 1:CHUNK + 6])
+        spin(200)
+        assert page.run_js("scrollY") == scrolled
+        after = page.run_js(_SHOWN_JS)
+        assert {k: after.get(k) for k in shown} == shown
+
+
 # ── Pointer and keyboard across a seam ──
 
 # The element the pointer is over at the middle of a unit, scrolled into view.
