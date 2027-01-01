@@ -4,20 +4,24 @@ A collection can hold tens of thousands of tags, so nothing is read until the
 section is opened, and a tag's children become rows only when that tag is
 expanded. The rows are rebuilt from the collection on refresh(); which tags
 were open is remembered for the life of the widget so a rebuild does not fold
-the tree under the user.
+the tree under the user. A tag row's context menu renames or deletes the tag,
+and dropping a tag row on another moves it there (tag_ops.py runs the ops).
 """
 from __future__ import annotations
 
 from aqt import mw
-from aqt.qt import QTreeWidget, QTreeWidgetItem, Qt
+from aqt.qt import QMenu, QTreeWidget, QTreeWidgetItem, QWidget, Qt
 
 from ..core.tag_tree import (
+    SEPARATOR,
     TagNode,
     any_tag_search,
     tag_roots,
     tag_search,
     untagged_search,
 )
+from .rows import not_draggable
+from .tag_ops import confirm_delete_tag, prompt_rename_tag, reparent_tag
 
 # What a row of this section is: a TagNode, or one of the two markers below.
 _ROW_ROLE = Qt.ItemDataRole.UserRole + 2
@@ -30,8 +34,11 @@ _SHOW_INDICATOR = QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator
 class TagSection:
     """Owns the "Tags" row of *tree* and everything below it."""
 
-    def __init__(self, tree: QTreeWidget):
+    def __init__(self, tree: QTreeWidget, notify):
+        self._tree = tree
+        self._notify = notify
         self._root = QTreeWidgetItem(tree, ["Tags"])
+        not_draggable(self._root)
         self._root.setData(0, _ROW_ROLE, _ANY_TAG)
         # The arrow is shown before the tags are read: opening it reads them.
         self._root.setChildIndicatorPolicy(_SHOW_INDICATOR)
@@ -70,12 +77,53 @@ class TagSection:
             return tag_search(col, row.full_name)
         return untagged_search(col) if row == _UNTAGGED else any_tag_search(col)
 
+    # ── Rename, delete, move ──
+
+    def run_menu(self, item: QTreeWidgetItem, parent: QWidget, global_pos) -> None:
+        """Show the tag menu for *item*, if it is a tag row, and act on it."""
+        node = item.data(0, _ROW_ROLE)
+        if not isinstance(node, TagNode):
+            return
+        menu = QMenu(parent)
+        rename_action = menu.addAction("Rename tag\u2026")
+        delete_action = menu.addAction("Delete tag\u2026")
+        chosen = menu.exec(global_pos)
+        if chosen == rename_action:
+            prompt_rename_tag(parent, node.full_name, self._notify)
+        elif chosen == delete_action:
+            confirm_delete_tag(parent, node.full_name, self._notify)
+
+    def can_drop(self, source: QTreeWidgetItem, target: QTreeWidgetItem | None) -> bool:
+        """True when *source* is a tag row that may be moved under *target*:
+        another tag row, or the "Tags" row for the top level."""
+        node = source.data(0, _ROW_ROLE)
+        if not isinstance(node, TagNode) or target is None:
+            return False
+        if source.parent() is target:
+            return False  # already there
+        if target is self._root:
+            return True
+        onto = target.data(0, _ROW_ROLE)
+        if not isinstance(onto, TagNode):
+            return False
+        # Not onto itself or into its own subtree (tag names ignore case).
+        return not (onto.full_name + SEPARATOR).casefold().startswith(
+            (node.full_name + SEPARATOR).casefold()
+        )
+
+    def drop(self, source: QTreeWidgetItem, target: QTreeWidgetItem) -> None:
+        new_parent = "" if target is self._root else target.data(0, _ROW_ROLE).full_name
+        reparent_tag(
+            self._tree, source.data(0, _ROW_ROLE).full_name, new_parent, self._notify
+        )
+
     def _load(self) -> None:
         self._loaded = True
         col = mw.col
         if col is None:
             return
         untagged = QTreeWidgetItem(["Untagged"])
+        not_draggable(untagged)
         untagged.setData(0, _ROW_ROLE, _UNTAGGED)
         self._root.addChild(untagged)
         self._add_rows(self._root, tag_roots(col))

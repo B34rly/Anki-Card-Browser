@@ -39,18 +39,28 @@ _DRAG_CIDS_RE = re.compile(r"^\d+(,\d+)*$")
 
 
 class _DropTreeWidget(QTreeWidget):
-    """QTreeWidget that accepts the tray's in-app card drags.
+    """QTreeWidget that accepts the tray's in-app card drags and drags of its
+    own deck and tag rows.
 
     The grid's HTML5 drags re-enter Qt as native drags whose text/plain
     payload is the lead cid list, so the sidebar is a natural drop target
     for cross-tree moves. External drags (files, text from other apps) have
     no in-app source widget and are refused outright.
+
+    A row drag never moves the row itself: the drop starts an operation on
+    the collection, and the tree is rebuilt from the result.
     """
 
     def __init__(self, owner: "SidebarTree"):
         super().__init__()
         self._owner = owner
         self.setAcceptDrops(True)
+
+    def _dragged_row(self, evt) -> QTreeWidgetItem | None:
+        """The row of this tree being dragged, or None for any other drag."""
+        if not self._owner.edit_mode or evt.source() is not self:
+            return None
+        return self.currentItem()
 
     def _drag_cids(self, evt) -> str | None:
         """The dragged cid list, or None when this drop must be refused."""
@@ -65,13 +75,22 @@ class _DropTreeWidget(QTreeWidget):
         return text if _DRAG_CIDS_RE.match(text) else None
 
     def dragEnterEvent(self, evt):
-        if self._drag_cids(evt):
+        if self._drag_cids(evt) or self._dragged_row(evt) is not None:
             evt.acceptProposedAction()
         else:
             evt.ignore()
 
     def dragMoveEvent(self, evt):
         item = self.itemAt(evt.position().toPoint())
+        row = self._dragged_row(evt)
+        if row is not None:
+            # The current row is the one being dragged, so the row under the
+            # cursor is not made current here as it is for a card drag.
+            if self._owner.row_drop_section(row, item) is not None:
+                evt.acceptProposedAction()
+            else:
+                evt.ignore()
+            return
         if self._owner.deck_id_of(item) is None or not self._drag_cids(evt):
             evt.ignore()
             return
@@ -79,6 +98,19 @@ class _DropTreeWidget(QTreeWidget):
         evt.acceptProposedAction()
 
     def dropEvent(self, evt):
+        row = self._dragged_row(evt)
+        if row is not None:
+            target = self.itemAt(evt.position().toPoint())
+            section = self._owner.row_drop_section(row, target)
+            if section is None:
+                evt.ignore()
+                return
+            # Accepted as a copy: Qt removes the dragged row itself after a
+            # move, and the row must stay until the tree is rebuilt.
+            evt.setDropAction(Qt.DropAction.CopyAction)
+            evt.accept()
+            section.drop(row, target)
+            return
         cids = self._drag_cids(evt)
         deck_id = self._owner.deck_id_of(self.itemAt(evt.position().toPoint()))
         if not cids or deck_id is None:
@@ -122,6 +154,10 @@ class SidebarTree(QWidget):
     # Anki search string, the core.search.Join the modifier keys ask for, and
     # whether they ask for the search to be negated
     search_requested = pyqtSignal(str, object, bool)
+
+    # Emits a short message for the user when an operation started from the
+    # tree (a tag renamed, a deck moved, …) has finished
+    notice = pyqtSignal(str)
 
     # Emits when a subdeck is created via the context menu
     subdeck_created = pyqtSignal()
@@ -168,11 +204,11 @@ class SidebarTree(QWidget):
         today = SearchSection(self._tree, "Today", today_rows)
         flags = SearchSection(self._tree, "Flags", flag_rows, any_flag_search)
         states = SearchSection(self._tree, "Card State", card_state_rows)
-        self._decks = DeckSection(self._tree)
+        self._decks = DeckSection(self._tree, self.notice.emit)
         notetypes = SearchSection(
             self._tree, "Note Types", notetype_rows, any_notetype_search
         )
-        self._tags = TagSection(self._tree)
+        self._tags = TagSection(self._tree, self.notice.emit)
         self._search_sections = [saved, today, flags, states, notetypes, self._tags]
 
         self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -192,6 +228,7 @@ class SidebarTree(QWidget):
     @edit_mode.setter
     def edit_mode(self, value: bool) -> None:
         self._edit_mode = value
+        self._tree.setDragEnabled(value)  # rows move only in edit mode
 
     # ── Decks section ──
 
@@ -264,5 +301,14 @@ class SidebarTree(QWidget):
         item = self._tree.itemAt(pos)
         if item is None:
             return
-        if self._decks.run_menu(item, self, self._tree.viewport().mapToGlobal(pos)):
+        global_pos = self._tree.viewport().mapToGlobal(pos)
+        if self._decks.run_menu(item, self, global_pos):
             self.subdeck_created.emit()
+        self._tags.run_menu(item, self, global_pos)
+
+    def row_drop_section(self, row: QTreeWidgetItem, target: QTreeWidgetItem | None):
+        """The section that takes a drop of its *row* on *target*, or None."""
+        for section in (self._decks, self._tags):
+            if section.can_drop(row, target):
+                return section
+        return None

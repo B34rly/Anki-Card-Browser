@@ -1,8 +1,8 @@
 """The Decks section of the sidebar tree: the subdecks of the deck on show.
 
 Owns the "Decks" row and the deck rows below it: building them from Anki's
-deck tree, their collapse state (persisted per collection), the name filter
-and the deck context menu.
+deck tree, their collapse state (persisted per collection), the name filter,
+the deck context menu and moving a deck by dropping its row on another.
 """
 from __future__ import annotations
 
@@ -10,11 +10,13 @@ from aqt import mw
 from aqt.qt import QMenu, QTreeWidget, QTreeWidgetItem, QWidget, Qt
 
 from ..core.sidebar_searches import deck_search
+from .rows import not_draggable
 from ..decks.ops import (
     confirm_delete_deck,
     open_add_cards,
     prompt_new_subdeck,
     prompt_rename_deck,
+    reparent_deck,
 )
 
 # Collection-config key for the sidebar's collapsed deck ids. Deliberately
@@ -30,8 +32,12 @@ _FULL_NAME_ROLE = Qt.ItemDataRole.UserRole + 1
 class DeckSection:
     """Owns the "Decks" row of *tree* and everything below it."""
 
-    def __init__(self, tree: QTreeWidget):
+    def __init__(self, tree: QTreeWidget, notify):
         self._tree = tree
+        self._notify = notify
+        # The deck whose subdecks are listed: what the "Decks" row stands for
+        # as a place to drop a deck. 0 is the whole collection.
+        self._shown_deck_id = 0
         self._collapsed: set[int] = set()
         # True while a name filter is active — its match-expansion is a view
         # aid, not a state change (mirrors the tray's force-expand on search).
@@ -40,6 +46,7 @@ class DeckSection:
         self._filtered: bool = False
         self._root = QTreeWidgetItem(tree, ["Decks"])
         self._root.setFlags(self._root.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+        not_draggable(self._root)
         self._root.setExpanded(True)
 
     def populate(self, root_node, parent_path: str = "") -> None:
@@ -49,6 +56,7 @@ class DeckSection:
         expanded; only ones the user collapsed stay collapsed across
         repopulates and restarts.
         """
+        self._shown_deck_id = int(root_node.deck_id)
         self._collapsed = self._load_collapsed()
         self._filtered = False  # rebuilt rows start unfiltered
         self._tree.blockSignals(True)
@@ -181,6 +189,30 @@ class DeckSection:
         elif chosen == delete_action:
             return confirm_delete_deck(parent, deck_id)
         return False
+
+    # ── Moving a deck by dragging its row ──
+
+    def can_drop(self, source: QTreeWidgetItem, target: QTreeWidgetItem | None) -> bool:
+        """True when *source* is a deck row that may be moved under *target*:
+        another deck row, or the "Decks" row for the deck on show itself."""
+        if self.deck_id(source) is None or target is None:
+            return False
+        if target is not self._root and self.deck_id(target) is None:
+            return False
+        if source.parent() is target:
+            return False  # already there
+        ancestor = target
+        while ancestor is not None:  # not onto itself or into its own subtree
+            if ancestor is source:
+                return False
+            ancestor = ancestor.parent()
+        return True
+
+    def drop(self, source: QTreeWidgetItem, target: QTreeWidgetItem) -> None:
+        new_parent = (
+            self._shown_deck_id if target is self._root else self.deck_id(target)
+        )
+        reparent_deck(self._tree, self.deck_id(source), new_parent, self._notify)
 
     # ── Name filter ──
 

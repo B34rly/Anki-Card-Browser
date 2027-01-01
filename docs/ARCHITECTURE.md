@@ -42,12 +42,14 @@ card-browser/
 │   └── __init__.py            Re-exports the public builder surface (`from ..rendering import …`)
 ├── decks/                  The deck side of the browser
 │   ├── data.py                Pure data helpers over col.decks — deck tree queries
-│   └── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards) and deck export, shared by sidebar + tray
+│   └── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards), deck export and moving a deck, shared by sidebar + tray
 ├── sidebar/                The sidebar: one tree of sections
 │   ├── tree.py                SidebarTree widget (QTreeWidget) — places the sections, routes clicks, menus and card drops
-│   ├── decks.py               DeckSection — the Decks section: deck rows, collapse state, name filter, context menu
+│   ├── decks.py               DeckSection — the Decks section: deck rows, collapse state, name filter, context menu, moving a deck by drag
 │   ├── searches.py            SearchSection — a section of rows that each stand for one search, read when opened
-│   └── tags.py                TagSection — the Tags section, rows created as they are expanded
+│   ├── tags.py                TagSection — the Tags section, rows created as they are expanded; tag menu and moving a tag by drag
+│   ├── tag_ops.py             Tag rename / delete / re-parent, each a CollectionOp
+│   └── rows.py                What sections share about a row (which rows can be dragged)
 ├── tray/                   The card tray: webview + Python↔JS bridge
 │   ├── tray.py                 CardTray widget — state contract, op-driven refresh pipeline, bridge dispatch table
 │   ├── view_prefs.py           ViewPrefsMixin — persisted collapse state, grid/table view, density
@@ -233,6 +235,9 @@ tray's header "+" menus, so the dialogs and validation exist once:
 `prompt_rename_deck`, `confirm_delete_deck`. Each returns True when the
 collection changed so the caller can refresh. `open_export_deck` opens Anki's
 Export dialog with the deck chosen (`mw.onExport`); it changes nothing.
+`reparent_deck` (a deck row dropped on another in the sidebar) runs as a
+`CollectionOp`: it lands on Anki's undo stack, and `operation_did_execute`
+refreshes the views.
 
 ### `sidebar/` — the sidebar tree
 
@@ -258,8 +263,15 @@ card drops to the section that owns the row.
   `viewer/searches.py`); the rest is read from the collection.
 - `highlight_deck()` follows the tray's visible section only while no
   non-deck row is selected, so a clicked tag stays selected and in view.
-- `edit_mode` gates the context menu and card drops; drops are accepted on
-  deck rows only and emit `cards_dropped(deck_id, cids)`.
+- `edit_mode` gates the context menus, card drops and row drags. Card drops
+  are accepted on deck rows only and emit `cards_dropped(deck_id, cids)`.
+- A deck or tag row can be dragged onto another row of its own section, or
+  onto its section row; `row_drop_section()` asks the sections which of them,
+  if any, takes the drop. The dragged row is never moved by Qt: the drop
+  starts an operation on the collection and the tree is rebuilt from the
+  result. No other row can be dragged (`rows.not_draggable`).
+- `notice(message)` carries a short message when such an operation has
+  finished; the viewer shows it as the tray's toast.
 
 **`decks.py`** — **`DeckSection`** owns the **Decks** row and the deck rows
 below it.
@@ -277,6 +289,10 @@ below it.
 - Context menu: "Add card", "Add child subdeck", "Add sibling subdeck"
   (siblings only for non-root decks), "Rename deck", "Delete deck", through
   the flows in `decks/ops.py`.
+- A deck row dropped on another deck row becomes its subdeck; dropped on the
+  **Decks** row it goes directly under the deck on show (the top level under
+  "All decks"). Not offered onto itself, its own subdecks, or the parent it
+  already has.
 
 **`searches.py`** — **`SearchSection`**, one instance per section whose rows
 are known as a whole: a title, a function giving its rows (`SearchRow`s from
@@ -299,6 +315,15 @@ costs a scan of its notes, 0.66 s at 35,000 cards).
 - `search_for(item)` gives the search a row stands for: `tag:<full name>`
   (which Anki matches against the tag and every tag below it), `-tag:_*` for
   **Untagged**, `tag:_*` for the section row.
+- A tag row's context menu: "Rename tag" (the last component; the tags below
+  follow) and "Delete tag" (after confirmation, removes it and the tags below
+  it from every note). A tag row dropped on another tag row moves under it;
+  dropped on the **Tags** row it moves to the top level.
+
+**`tag_ops.py`** — the three tag mutations (`col.tags.rename`, `remove`,
+`reparent`), each a `CollectionOp`, so each is one undo step and the refresh
+comes from `operation_did_execute`: the tray re-renders the changed notes and
+announces `tags_changed`, which rebuilds the Tags section.
 
 ### `tray/` — the card tray widget
 
@@ -582,7 +607,9 @@ sort dropdown (10 modes) and an asc/desc direction toggle.
 
 **`auto_refresh.py`** — **`AutoRefreshMixin`**: rebuilds the dropdown, sidebar
 and tray on structural (deck / notetype) changes and after a sync (see
-*Refresh Strategy* below).
+*Refresh Strategy* below), and the sidebar's Tags section on a change to the
+tag list that touches no note (an unused tag removed), which the tray does
+not report.
 
 **`undo.py`** — **`UndoMixin`**: the undo / redo buttons, kept in step with the
 collection's undo stack after every op.

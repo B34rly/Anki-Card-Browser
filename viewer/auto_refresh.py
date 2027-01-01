@@ -2,7 +2,8 @@
 
 AutoRefreshMixin reacts to what the tray cannot handle on its own: structural
 (deck / notetype) changes and finished syncs, both of which rebuild the deck
-dropdown, the sidebar and the tray. Card- and note-level changes go through
+dropdown, the sidebar and the tray, and changes to the tag list that touch no
+note, which rebuild the sidebar's Tags section. Card- and note-level changes go through
 the tray's own pipeline. A change that arrives while the widget is hidden is
 remembered and applied by the widget's showEvent.
 """
@@ -50,6 +51,11 @@ class AutoRefreshMixin:
         changes labels/templates).
         """
         self._update_undo_actions()  # every op shifts the undo/redo stack
+        if changes.tag and not changes.note:
+            # The tray reports tag changes that come with note changes
+            # (tags_changed). A change to the tag list alone, such as an
+            # unused tag removed, reaches nobody else.
+            self._sidebar.refresh_tags()
         if not (changes.deck or changes.notetype):
             return
         if not self.isVisible():

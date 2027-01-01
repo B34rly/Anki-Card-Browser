@@ -96,9 +96,9 @@ class _FakeMime:
 
 
 class _FakeDragEvent:
-    def __init__(self, text, in_app=True, at=None):
+    def __init__(self, text, in_app=True, at=None, source=None):
         self._mime = _FakeMime(text)
-        self._src = object() if in_app else None
+        self._src = source or (object() if in_app else None)
         self._at = at
         self.accepted = None
 
@@ -106,6 +106,12 @@ class _FakeDragEvent:
         from aqt.qt import QPointF
 
         return QPointF(self._at)
+
+    def setDropAction(self, action):
+        self.drop_action = action
+
+    def accept(self):
+        self.accepted = True
 
     def acceptProposedAction(self):
         self.accepted = True
@@ -476,3 +482,318 @@ def test_a_modifier_click_on_a_deck_row_searches_the_deck_instead_of_jumping(
     click_sidebar_row(w, sidebar_row(w, "Decks", "Alpha"))  # a plain click jumps
     assert jumps == ["Parent::Alpha"]
     assert len(seen) == 1
+
+
+# ── Rename, delete and move: tags; move: decks ──
+
+
+def _edit_tree(fake_mw, *, tagged=True):
+    w = _tagged_tree(fake_mw) if tagged else _make_tree(fake_mw)
+    w.edit_mode = True
+    w.resize(300, 600)
+    w.show()
+    return w
+
+
+def _tags_of(col, front: str) -> list[str]:
+    (nid,) = col.find_notes(f'"front:{front}"')
+    return col.get_note(nid).tags
+
+
+def _choose_from_menu(monkeypatch, label: str) -> None:
+    """Make the next context menu return the action labelled *label*."""
+    from aqt.qt import QMenu
+
+    def pick(menu, *_args):
+        (action,) = [a for a in menu.actions() if a.text() == label]
+        return action
+
+    monkeypatch.setattr(QMenu, "exec", pick)
+
+
+def _context_menu(w, item) -> None:
+    w._tree.customContextMenuRequested.emit(w._tree.visualItemRect(item).center())
+
+
+def _drag_row(w, source, target):
+    """Drag row *source* of the tree onto *target*; returns (offered, event)."""
+    from aqt.qt import Qt
+
+    tree = w._tree
+    tree.setCurrentItem(source)  # a drag starts on the row under the press
+    at = tree.visualItemRect(target).center()
+    move = _FakeDragEvent(None, source=tree, at=at)
+    tree.dragMoveEvent(move)
+    drop = _FakeDragEvent(None, source=tree, at=at)
+    tree.dropEvent(drop)
+    assert drop.accepted == move.accepted
+    if drop.accepted:
+        # A move would make Qt delete the dragged row itself.
+        assert drop.drop_action == Qt.DropAction.CopyAction
+    return move.accepted
+
+
+def test_renaming_a_tag_from_its_menu_renames_it_and_its_children_on_the_notes(
+    qapp, fake_mw, monkeypatch
+):
+    from aqt.qt import QInputDialog
+
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    notices: list[str] = []
+    w.notice.connect(notices.append)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    _choose_from_menu(monkeypatch, "Rename tag\u2026")
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("kitchen", True))
+    )
+
+    _context_menu(w, sidebar_row(w, "Tags", "cooking"))
+    assert _tags_of(col, "lemon") == ["kitchen::fruit::citrus"]
+    assert _tags_of(col, "leek") == ["kitchen::veg"]
+    assert notices == ["Renamed the tag on 2 notes"]
+
+    col.undo()  # it went on Anki's undo stack
+    assert _tags_of(col, "lemon") == ["cooking::fruit::citrus"]
+
+
+def test_renaming_a_child_tag_keeps_its_parent(qapp, fake_mw, monkeypatch):
+    from aqt.qt import QInputDialog
+
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    _choose_from_menu(monkeypatch, "Rename tag\u2026")
+    asked: list[str] = []
+
+    def get_text(*args, **kwargs):
+        asked.append(kwargs["text"])
+        return ("greens", True)
+
+    monkeypatch.setattr(QInputDialog, "getText", staticmethod(get_text))
+    _context_menu(w, sidebar_row(w, "Tags", "cooking", "veg"))
+    assert asked == ["veg"]  # the prompt offers the last component only
+    assert _tags_of(col, "leek") == ["cooking::greens"]
+
+
+def test_a_tag_name_with_a_space_is_refused(qapp, fake_mw, monkeypatch):
+    from aqt.qt import QInputDialog, QMessageBox
+
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    _choose_from_menu(monkeypatch, "Rename tag\u2026")
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("two words", True))
+    )
+    warned: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", staticmethod(lambda _p, _t, text: warned.append(text))
+    )
+    _context_menu(w, sidebar_row(w, "Tags", "baking"))
+    assert warned == ["A tag can't contain spaces."]
+    assert _tags_of(col, "banana bread") == ["baking"]
+
+
+def test_deleting_a_tag_from_its_menu_removes_it_and_its_children_after_confirmation(
+    qapp, fake_mw, monkeypatch
+):
+    from aqt.qt import QMessageBox
+
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    notices: list[str] = []
+    w.notice.connect(notices.append)
+    sidebar_row(w, "Tags").setExpanded(True)
+    _choose_from_menu(monkeypatch, "Delete tag\u2026")
+    answer = [QMessageBox.StandardButton.No]
+    monkeypatch.setattr(
+        QMessageBox, "question", staticmethod(lambda *a, **k: answer[0])
+    )
+
+    _context_menu(w, sidebar_row(w, "Tags", "cooking"))
+    assert _tags_of(col, "lemon") == ["cooking::fruit::citrus"]  # declined
+
+    answer[0] = QMessageBox.StandardButton.Yes
+    _context_menu(w, sidebar_row(w, "Tags", "cooking"))
+    assert _tags_of(col, "lemon") == []
+    assert _tags_of(col, "leek") == []
+    assert _tags_of(col, "banana bread") == ["baking"]
+    assert notices == ["Removed the tag from 2 notes"]
+    assert len(col.find_notes("")) == 7  # the notes are kept
+
+    col.undo()
+    assert _tags_of(col, "leek") == ["cooking::veg"]
+
+
+def test_only_tag_and_deck_rows_have_a_menu_and_only_in_edit_mode(
+    qapp, fake_mw, monkeypatch
+):
+    from aqt.qt import QMenu
+
+    w = _edit_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Flags").setExpanded(True)
+    shown: list[list[str]] = []
+    monkeypatch.setattr(
+        QMenu, "exec",
+        lambda menu, *_a: shown.append([a.text() for a in menu.actions() if a.text()]),
+    )
+    for path in (("Tags",), ("Tags", "Untagged"), ("Flags", "Red"), ("Decks",)):
+        _context_menu(w, sidebar_row(w, *path))
+    assert shown == []
+
+    _context_menu(w, sidebar_row(w, "Tags", "baking"))
+    assert shown == [["Rename tag\u2026", "Delete tag\u2026"]]
+
+    w.edit_mode = False
+    _context_menu(w, sidebar_row(w, "Tags", "baking"))
+    _context_menu(w, sidebar_row(w, "Decks", "Alpha"))
+    assert len(shown) == 1
+
+
+def test_the_deck_menu_reports_a_new_subdeck(qapp, fake_mw, monkeypatch):
+    """The path from the deck row's menu to the viewer's refresh signal."""
+    w = _edit_tree(fake_mw, tagged=False)
+    created: list[bool] = []
+    w.subdeck_created.connect(lambda: created.append(True))
+    asked: list[str] = []
+
+    def prompt(_parent, parent_name, **_kw):
+        asked.append(parent_name)
+        return True
+
+    monkeypatch.setattr(addon_module("sidebar.decks"), "prompt_new_subdeck", prompt)
+    _choose_from_menu(monkeypatch, "Add child subdeck\u2026")
+    _context_menu(w, sidebar_row(w, "Decks", "Alpha"))
+    assert asked == ["Parent::Alpha"]
+    assert created == [True]
+
+
+def test_dropping_cards_on_a_deck_row_reports_the_deck_and_the_cards(qapp, fake_mw):
+    w = _edit_tree(fake_mw, tagged=False)
+    dropped: list[tuple] = []
+    w.cards_dropped.connect(lambda did, cids: dropped.append((did, cids)))
+    beta = sidebar_row(w, "Decks", "Beta")
+    evt = _FakeDragEvent("11,22", at=w._tree.visualItemRect(beta).center())
+    w._tree.dropEvent(evt)
+    assert evt.accepted is True
+    assert dropped == [(fake_mw.col.decks.id_for_name("Parent::Beta"), "11,22")]
+
+
+def test_dragging_a_tag_onto_another_moves_it_and_its_children_there(qapp, fake_mw):
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    notices: list[str] = []
+    w.notice.connect(notices.append)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+
+    assert _drag_row(
+        w, sidebar_row(w, "Tags", "cooking", "fruit"), sidebar_row(w, "Tags", "baking")
+    )
+    assert _tags_of(col, "lemon") == ["baking::fruit::citrus"]
+    assert notices == ["Moved the tag on 1 note"]
+
+    col.undo()
+    assert _tags_of(col, "lemon") == ["cooking::fruit::citrus"]
+
+
+def test_dragging_a_tag_onto_the_tags_row_moves_it_to_the_top_level(qapp, fake_mw):
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    assert _drag_row(
+        w, sidebar_row(w, "Tags", "cooking", "veg"), sidebar_row(w, "Tags")
+    )
+    assert _tags_of(col, "leek") == ["veg"]
+
+
+def test_a_tag_is_not_offered_a_drop_where_moving_it_makes_no_sense(qapp, fake_mw):
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking", "fruit").setExpanded(True)
+    sidebar_row(w, "Flags").setExpanded(True)
+    cooking = sidebar_row(w, "Tags", "cooking")
+    fruit = sidebar_row(w, "Tags", "cooking", "fruit")
+
+    assert not _drag_row(w, cooking, cooking)  # itself
+    assert not _drag_row(w, cooking, sidebar_row(w, "Tags", "cooking", "fruit", "citrus"))
+    assert not _drag_row(w, fruit, cooking)  # where it already is
+    assert not _drag_row(w, cooking, sidebar_row(w, "Tags"))  # already top level
+    assert not _drag_row(w, cooking, sidebar_row(w, "Tags", "Untagged"))
+    assert not _drag_row(w, cooking, sidebar_row(w, "Decks", "Alpha"))
+    assert not _drag_row(w, cooking, sidebar_row(w, "Flags", "Red"))
+    assert _tags_of(col, "lemon") == ["cooking::fruit::citrus"]
+
+    w.edit_mode = False
+    assert not _drag_row(w, fruit, sidebar_row(w, "Tags", "baking"))
+    assert _tags_of(col, "lemon") == ["cooking::fruit::citrus"]
+
+
+def test_dragging_a_deck_onto_another_makes_it_a_subdeck_of_it(qapp, fake_mw):
+    col = fake_mw.col
+    beta_did = col.decks.id_for_name("Parent::Beta")
+    w = _edit_tree(fake_mw, tagged=False)
+    notices: list[str] = []
+    w.notice.connect(notices.append)
+
+    assert _drag_row(w, sidebar_row(w, "Decks", "Beta"), sidebar_row(w, "Decks", "Alpha"))
+    assert col.decks.name(beta_did) == "Parent::Alpha::Beta"
+    assert notices == ["Moved the deck"]
+
+    col.undo()
+    assert col.decks.name(beta_did) == "Parent::Beta"
+
+
+def test_dragging_a_deck_onto_the_decks_row_puts_it_under_the_deck_on_show(
+    qapp, fake_mw
+):
+    col = fake_mw.col
+    deep_did = col.decks.id("Parent::Alpha::Deep")
+    w = _edit_tree(fake_mw, tagged=False)
+    deep = sidebar_row(w, "Decks", "Alpha", "Deep")
+    assert _drag_row(w, deep, sidebar_row(w, "Decks"))
+    assert col.decks.name(deep_did) == "Parent::Deep"
+
+
+def test_a_deck_is_not_offered_a_drop_where_moving_it_makes_no_sense(qapp, fake_mw):
+    col = fake_mw.col
+    deep_did = col.decks.id("Parent::Alpha::Deep")
+    w = _edit_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    alpha = sidebar_row(w, "Decks", "Alpha")
+    deep = sidebar_row(w, "Decks", "Alpha", "Deep")
+
+    assert not _drag_row(w, alpha, alpha)
+    assert not _drag_row(w, alpha, deep)  # into its own subtree
+    assert not _drag_row(w, deep, alpha)  # where it already is
+    assert not _drag_row(w, alpha, sidebar_row(w, "Decks"))  # already there
+    assert not _drag_row(w, alpha, sidebar_row(w, "Tags", "baking"))
+    assert not _drag_row(w, sidebar_row(w, "Tags", "baking"), alpha)
+    assert col.decks.name(deep_did) == "Parent::Alpha::Deep"
+    assert _tags_of(col, "banana bread") == ["baking"]
+
+
+def test_only_deck_and_tag_rows_can_be_dragged_and_only_in_edit_mode(qapp, fake_mw):
+    from aqt.qt import Qt
+
+    w = _edit_tree(fake_mw)
+    for name in ("Tags", "Flags", "Note Types"):
+        sidebar_row(w, name).setExpanded(True)
+
+    def draggable(*path) -> bool:
+        return bool(sidebar_row(w, *path).flags() & Qt.ItemFlag.ItemIsDragEnabled)
+
+    assert draggable("Decks", "Alpha") and draggable("Tags", "baking")
+    for path in (("Decks",), ("Tags",), ("Tags", "Untagged"), ("Flags",),
+                 ("Flags", "Red"), ("Note Types", "Basic")):
+        assert not draggable(*path), path
+    assert w._tree.dragEnabled()
+    w.edit_mode = False
+    assert not w._tree.dragEnabled()

@@ -80,6 +80,9 @@ other add-ons show up automatically without a full reload.
   match-case), through Anki's own operation.
 - **Drag & drop** — drag cards (or a whole selection, or note groups) onto a
   deck header or onto the sidebar tree to move them.
+- **Organise tags and decks in the sidebar** — right-click a tag to rename or
+  delete it (its child tags follow); drag a tag onto another tag, or a deck
+  onto another deck, to move it there. All undoable.
 - **Undo / Redo** buttons that show what they'll undo ("Undo Suspend"), plus
   the usual Ctrl+Z / Ctrl+Shift+Z.
 - **Deck actions** — review due, force-review all (confirmed), add cards,

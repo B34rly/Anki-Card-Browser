@@ -143,6 +143,93 @@ def test_a_modifier_click_with_an_invalid_search_in_the_box_changes_nothing(
     assert widget._match_label.text() == "3 matches"  # a suspended new card is new
 
 
+def test_a_tag_renamed_in_the_sidebar_shows_everywhere_and_can_be_undone(
+    widget, fake_mw, monkeypatch
+):
+    from aqt.qt import QInputDialog, QMenu
+    from conftest import sidebar_labels, sidebar_row
+
+    widget.isVisible = lambda: True  # ops refresh at once, as when shown
+    widget.tray.isVisible = lambda: True
+    tree = widget._sidebar
+    tree.resize(300, 600)
+    tree.show()
+    tags = sidebar_row(tree, "Tags")
+    tags.setExpanded(True)
+    monkeypatch.setattr(
+        QMenu, "exec",
+        lambda menu, *_a: next(a for a in menu.actions() if a.text().startswith("Rename")),
+    )
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("pastry", True))
+    )
+    widget.tray._web.reset_log()
+
+    row = sidebar_row(tree, "Tags", "baking")
+    tree._tree.customContextMenuRequested.emit(tree._tree.visualItemRect(row).center())
+
+    assert sidebar_labels(tags) == ["Untagged", "pastry"]  # the sidebar followed
+    banana = fake_mw.col._test_notes["banana"]
+    banana.load()
+    assert banana.tags == ["pastry"]
+    assert any("Renamed the tag on 2 notes" in js for js in widget.tray._web.evals)
+    assert widget._undo_btn.isEnabled()
+
+    widget.trigger_undo()
+    assert sidebar_labels(tags) == ["Untagged", "baking"]
+
+
+def test_deleting_a_tag_no_note_carries_still_takes_it_out_of_the_sidebar(
+    widget, fake_mw, monkeypatch
+):
+    """Such a change touches the tag list only, so the tray, which reports
+    tag changes when notes change, has nothing to say about it."""
+    from aqt.qt import QMenu, QMessageBox
+    from conftest import sidebar_labels, sidebar_row
+
+    col = fake_mw.col
+    note = add_basic_note(col, "Parent", "leek", "", tags=["leftover"])
+    note.tags = []
+    col.update_note(note)  # Anki keeps the tag listed until unused tags are cleared
+    widget.isVisible = lambda: True
+    widget.tray.isVisible = lambda: True
+    tree = widget._sidebar
+    tree.resize(300, 600)
+    tree.show()
+    tags = sidebar_row(tree, "Tags")
+    tags.setExpanded(True)
+    assert sidebar_labels(tags) == ["Untagged", "baking", "leftover"]
+    monkeypatch.setattr(
+        QMenu, "exec",
+        lambda menu, *_a: next(a for a in menu.actions() if a.text().startswith("Delete")),
+    )
+    monkeypatch.setattr(
+        QMessageBox, "question",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.Yes),
+    )
+
+    row = sidebar_row(tree, "Tags", "leftover")
+    tree._tree.customContextMenuRequested.emit(tree._tree.visualItemRect(row).center())
+    assert sidebar_labels(tags) == ["Untagged", "baking"]
+
+
+def test_a_deck_moved_in_the_sidebar_is_rebuilt_where_it_now_is(widget, fake_mw):
+    from conftest import sidebar_labels, sidebar_row
+
+    col = fake_mw.col
+    widget.isVisible = lambda: True  # ops refresh at once, as when shown
+    widget.tray.isVisible = lambda: True
+    tree = widget._sidebar
+    beta = sidebar_row(tree, "Decks", "Beta")
+    alpha = sidebar_row(tree, "Decks", "Alpha")
+    assert tree.row_drop_section(beta, alpha) is not None
+    tree.row_drop_section(beta, alpha).drop(beta, alpha)
+
+    assert col.decks.id_for_name("Parent::Alpha::Beta") is not None
+    assert sidebar_labels(sidebar_row(tree, "Decks")) == ["Alpha"]
+    assert sidebar_labels(sidebar_row(tree, "Decks", "Alpha")) == ["Beta"]
+
+
 def test_a_search_saved_from_the_star_menu_appears_in_the_sidebar(
     widget, fake_mw, monkeypatch
 ):
@@ -310,7 +397,8 @@ def test_external_change_handler_survives_filters(widget, fake_mw):
         col.update_note(note)
 
     changes = SimpleNamespace(
-        card=True, note=True, deck=False, notetype=False, study_queues=False
+        card=True, note=True, deck=False, notetype=False, study_queues=False,
+        tag=False,
     )
     # isVisible() is False for unshown widgets; force the visible path so
     # both hook handlers (widget structural + tray card/note) actually run.
