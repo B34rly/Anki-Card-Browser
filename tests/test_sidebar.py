@@ -515,22 +515,39 @@ def _context_menu(w, item) -> None:
     w._tree.customContextMenuRequested.emit(w._tree.visualItemRect(item).center())
 
 
-def _drag_row(w, source, target):
-    """Drag row *source* of the tree onto *target*; returns (offered, event)."""
-    from aqt.qt import Qt
+def _drag_row(w, source, target, during=None) -> bool:
+    """Drag row *source* of the tree onto *target*; True if the drop was taken.
+
+    Qt's own startDrag runs the drag's event loop, which cannot run offscreen.
+    It is replaced by what that loop delivers: *during* (something happening
+    while the drag is under way), then a move over *target* and a drop on it.
+    """
+    from unittest import mock
+
+    from aqt.qt import Qt, QTreeWidget
 
     tree = w._tree
-    tree.setCurrentItem(source)  # a drag starts on the row under the press
-    at = tree.visualItemRect(target).center()
-    move = _FakeDragEvent(None, source=tree, at=at)
-    tree.dragMoveEvent(move)
-    drop = _FakeDragEvent(None, source=tree, at=at)
-    tree.dropEvent(drop)
-    assert drop.accepted == move.accepted
-    if drop.accepted:
-        # A move would make Qt delete the dragged row itself.
-        assert drop.drop_action == Qt.DropAction.CopyAction
-    return move.accepted
+    tree.setCurrentItem(source)  # the press that starts a drag selects the row
+    taken: list[bool] = []
+
+    def drag_loop(_tree, _actions):
+        if during is not None:
+            during()
+        at = tree.visualItemRect(target).center()
+        move = _FakeDragEvent(None, source=tree, at=at)
+        tree.dragMoveEvent(move)
+        drop = _FakeDragEvent(None, source=tree, at=at)
+        tree.dropEvent(drop)
+        assert drop.accepted == move.accepted
+        if drop.accepted:
+            # A move would make Qt delete the dragged row itself.
+            assert drop.drop_action == Qt.DropAction.CopyAction
+        taken.append(move.accepted)
+
+    with mock.patch.object(QTreeWidget, "startDrag", drag_loop):
+        tree.startDrag(Qt.DropAction.MoveAction)
+    (offered,) = taken
+    return offered
 
 
 def test_renaming_a_tag_from_its_menu_renames_it_and_its_children_on_the_notes(
