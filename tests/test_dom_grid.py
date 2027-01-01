@@ -148,18 +148,12 @@ def mixed_tray(fake_mw, fake_webview_cls, monkeypatch):
     tray.cleanup()
 
 
-# A scrollbar that appears when a fill makes the page taller narrows every
-# chunk, and all their units are then measured again for that reason alone.
-# With one from the start, a test sees only the cause it is about.
-_SCROLLBAR = "<style>html { overflow-y: scroll; }</style>"
-
-
 @contextmanager
 def _open_mixed(tray, col, **kwargs):
     """The Mixed deck's page. Its own lazy-load requests are never answered:
     a test fills exactly the units it names."""
     page = DomPage(
-        _SCROLLBAR + tray._web.page_html, media_dir=Path(col.media.dir()), **kwargs
+        tray._web.page_html, media_dir=Path(col.media.dir()), **kwargs
     )
     try:
         page.wait_loaded()
@@ -225,12 +219,14 @@ def _stale_units(page) -> list[str]:
     return page.run_js(_STALE_JS)
 
 
-# layoutGrid as it was when it measured every unit of the chunk on every call.
+# layoutGrid as it was when it measured every unit of the chunk on every call,
+# but for reporting the chunk to the interlock like the one it stands in for.
 # It lets a card span three columns whatever the grid has, so the test below
 # keeps to windows at least three columns wide. The row height and the gap
 # were constants then, right for the default density only; here they are the
 # grid's own, as the step in compact density needs.
 _MEASURE_EVERYTHING_JS = """layoutGrid = function(container) {
+    chunkChanged(container);
     var cards = container.querySelectorAll('.card-frame, .note-group, .card-placeholder');
     var grid = getComputedStyle(container);
     var _gridRowH = parseFloat(grid.gridAutoRows), _gridGap = parseFloat(grid.rowGap);

@@ -16,10 +16,11 @@
    - the content changes size in place: an image finishes loading
      (layoutGridOnImages), a note group shows or hides its cards
      (unitResized);
-   - the chunk width changes: a resized window, a scrollbar that came or
-     went, a unit moved to a chunk of another width. The record names the old
-     width, so the chunk's next layout measures the unit without being told
-     (a resize lays out every chunk);
+   - the chunk width changes: a resized window, a unit moved to a chunk of
+     another width. The record names the old width, so the chunk's next
+     layout measures the unit without being told (a change of the page's
+     width lays out every chunk, see the end of this file). A scrollbar that
+     comes or goes changes no width: tray.css keeps its room;
    - every card changes size: another density, a web font that arrives late
      (remeasureAllGrids and the font listener below).
 
@@ -39,6 +40,8 @@ function layoutGrid(chunk) {
         return unit.getAttribute(_measuredAttr) !== width;
     });
     if (stale.length === 0) return;
+    /* Before measuring: the interlock hands its pinned units back. */
+    chunkChanged(chunk);
     _measureUnits(chunk, stale);
     stale.forEach(function(unit) {
         unit.setAttribute(_measuredAttr, width);
@@ -100,10 +103,16 @@ function layoutAllGrids() {
     document.querySelectorAll('.card-chunk').forEach(layoutGrid);
 }
 
+/* Lay out every chunk after a change that leaves none as it was. */
+function _relayoutAllGrids() {
+    chunksRemeasured();
+    layoutAllGrids();
+}
+
 /* Every card changed size. */
 function remeasureAllGrids() {
     document.querySelectorAll('.card-chunk > *').forEach(forgetMeasurement);
-    layoutAllGrids();
+    _relayoutAllGrids();
 }
 
 function _unitOf(el) {
@@ -141,18 +150,32 @@ function unitResized(el) {
     relayoutChunk(unit.parentNode);
 }
 
-/* Initial layout + resize handler */
+/* Initial layout */
 layoutAllGrids();
 document.querySelectorAll('.card-chunk').forEach(layoutGridOnImages);
-var _resizeTimer = null;
+
+/* Every chunk's width follows the page's, and that follows the window alone:
+   the page keeps the room of its scrollbar (tray.css), so one that comes or
+   goes changes no width. Measuring every card is too much for each step of a
+   window being dragged, and waits until the width has been still for
+   _widthSettle ms; spacers for columns that are gone cannot wait, and the
+   interlocks are dropped at once. A window that only changes height changes
+   no chunk, and nothing happens. */
+var _widthSettle = 100;  /* ms */
+var _pageWidth = document.documentElement.offsetWidth;
+var _widthTimer = null;
 window.addEventListener('resize', function() {
-    clearTimeout(_resizeTimer);
-    _resizeTimer = setTimeout(layoutAllGrids, 100);
+    var width = document.documentElement.offsetWidth;
+    if (width === _pageWidth) return;
+    _pageWidth = width;
+    dropInterlocks();
+    clearTimeout(_widthTimer);
+    _widthTimer = setTimeout(_relayoutAllGrids, _widthSettle);
 });
 /* A card's own styling can name a font file, which arrives after the card was
    measured in the fallback font. Placeholders show no card text, and a large
    deck has tens of thousands of them. */
 document.fonts.addEventListener('loadingdone', function() {
     document.querySelectorAll('.card-chunk > :not(.card-placeholder)').forEach(forgetMeasurement);
-    layoutAllGrids();
+    _relayoutAllGrids();
 });

@@ -23,6 +23,11 @@ button:focus-visible {
 }
 
 /* ── Scrollbars: quiet, theme-following (stock Chromium is visually loud) ── */
+/* The page keeps the room of its scrollbar while it has none. Card grids are
+   measured for the page's width (50_grid.js): a scrollbar that took width
+   when the cards grew past the window would make every measurement wrong,
+   and measuring them again can make the page short enough to lose it. */
+html { scrollbar-gutter: stable; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
@@ -239,8 +244,9 @@ button:focus-visible {
 }
 #overlay-close:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 8%, Canvas); }
 
-/* Lock scroll when overlay is open */
-body.overlay-open { overflow: hidden; padding-right: var(--scrollbar-w, 0px); }
+/* Lock scroll when overlay is open. The scrollbar goes and its room stays
+   (scrollbar-gutter above): the page behind keeps its width. */
+body.overlay-open { overflow: hidden; }
 
 /* ── Detail overlay (card / group inspector) ── */
 #overlay-card { width: min(920px, 92vw); }
@@ -454,7 +460,7 @@ body.dragging-card .card-frame:hover {
     overflow: hidden;
 }
 /* Density: a body class swaps the vars; JS re-measures the grid after. */
-:root { --grid-gap: 14px; --grid-min-col: 280px; --card-pad: 14px; }
+:root { --grid-gap: 14px; --grid-min-col: 280px; --card-pad: 14px; --grid-row: 10px; }
 body.density-compact { --grid-gap: 8px; --grid-min-col: 220px; --card-pad: 8px; }
 body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18px; }
 /* A hovered card grows by 3% (.card-frame:hover), which for a card wider
@@ -466,11 +472,20 @@ body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18p
 .card-chunk {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(var(--grid-min-col), 1fr));
-    grid-auto-rows: 10px;
+    grid-auto-rows: var(--grid-row);
     grid-auto-flow: dense;
     gap: var(--grid-gap);
 }
-.card-chunk + .card-chunk { margin-top: var(--grid-gap); }
+/* A chunk that interlocks with the one before it (48_interlock.js) starts
+   --interlock-rows grid rows above that chunk's end. */
+.card-chunk + .card-chunk {
+    margin-top: calc(var(--grid-gap) - var(--interlock-rows, 0) * (var(--grid-gap) + var(--grid-row)));
+}
+/* A unit kept in its cell while its chunk is packed around a new outline. */
+.card-chunk > .interlock-pinned {
+    grid-row: var(--pin-row) / span var(--pin-rows) !important;
+    grid-column: var(--pin-column) / span var(--pin-columns) !important;
+}
 .deck-cards:empty { display: none; }
 /* A deferred body must stay visible (and sized) so the mount observer can
    see it coming — even before it holds anything. */

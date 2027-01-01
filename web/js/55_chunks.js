@@ -15,13 +15,18 @@ function placeUnit(cards, unit, anchor) {
     var changed = new Set([chunk]);
     if (source && !dropEmptyChunk(source)) changed.add(source);
     if (chunk.childElementCount > 2 * _chunkUnits) changed.add(_splitChunk(chunk));
+    /* A unit that moves keeps its measurement: the layout finds nothing to
+       measure and reports no change. */
+    changed.forEach(chunkChanged);
     changed.forEach(relayoutChunk);
 }
 
 /* Remove *chunk* if it holds no units; returns whether it did. */
 function dropEmptyChunk(chunk) {
     if (chunk.childElementCount > 0) return false;
+    var next = chunk.nextElementSibling;
     chunk.remove();
+    if (next) chunkSeamChanged(next);
     return true;
 }
 

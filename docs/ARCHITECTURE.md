@@ -810,7 +810,8 @@ light/dark), the toolbar SVG icon templates, and `_svg_icon()`.
 `Highlight`) and `color-mix()` for automatic light/dark theming, plus
 state-colour custom properties injected by Python. Key classes: `.card-frame`
 (+ `.suspended`, `.state-*`, `.selected`), `.card-state-badge`, `.deck-header` /
-`.deck-body` / `.deck-cards` (a deck's own cards) / `.card-chunk` (the grid), `.card-actions`, `.card-menu`,
+`.deck-body` / `.deck-cards` (a deck's own cards) / `.card-chunk` (the grid; boxes of
+neighbouring chunks may overlap, see *Interlock*), `.card-actions`, `.card-menu`,
 `.note-group` / `.note-fields-table`, `.header-plus-btn` / `.plus-menu`,
 `#overlay` / `#overlay-card`, `#selection-bar`, and `body.view-mode` (hides
 edit-only elements).
@@ -851,6 +852,16 @@ one script (see `assets.py` above):
   sources baked into the page by `_render_page`, none for a search without
   plain-text terms. Ctrl/Cmd+F and `/` send
   `focus_search:` so the Qt toolbar focuses the search box.
+- **`48_interlock.js`** — makes a deck's chunks look like one dense grid: each
+  chunk starts where the holes of the chunk before it start and is packed
+  around spacers that stand where the earlier cards are. A chunk the browser
+  packs anew is reported with `chunkChanged`: by `layoutGrid` when it measures
+  a unit of the chunk, and by `placeUnit` and `_removeUnit`, which change a
+  chunk's units and no measurement. `dropEmptyChunk` reports the chunk that
+  lost its predecessor (`chunkSeamChanged`), and `50_grid.js` that no
+  arrangement is worth keeping (`chunksRemeasured`, with the layout of every
+  chunk; `dropInterlocks` at once when the window's width changes, ahead of
+  that layout). See *Interlock*.
 - **`50_grid.js`** — variable-width grid layout: measures cards and assigns
   row/column spans so tall content spans extra columns, never more than the
   grid has. Works on one `.card-chunk` at a time. A unit is measured once: it
@@ -861,7 +872,8 @@ one script (see `assets.py` above):
   unit's; a density change (`remeasureAllGrids`) and a late web font drop them
   all; a resize changes the width the records are compared with. Code that
   resizes a unit in place in any other way has to call `unitResized`. The
-  file's header has the full list.
+  file's header has the full list. Packing is the browser's; what happens at
+  the seam between two chunks is `48_interlock.js`.
 - **`55_chunks.js`** — keeps chunks bounded as units come and go between Python
   builds: `placeUnit` inserts a unit and splits a chunk that outgrows twice
   `CHUNK_UNITS`, `dropEmptyChunk` removes one that ran empty. Short chunks are left
@@ -1417,6 +1429,93 @@ so that nothing that depends on order or membership needs a node per card.
   when a node is filled, replaced, moved or removed, and answers with nothing
   for a unit whose node is not in the document.
 
+## Interlock
+
+The browser packs every `.card-chunk` on its own, and dense packing cannot put
+a card of one chunk into a hole of another. Left alone, a chunk therefore ends
+ragged, and in a wide window with a run of wide cards at its end it leaves
+whole columns empty. `web/js/48_interlock.js` gives the look of the single
+grid back; its header is the contract, this is the overview.
+
+- **Outline.** What a chunk offers the next one: the taken cells of its grid
+  from its highest hole down to its last row, as runs per column, and the
+  number of rows that is (the depth). Taken cells are the chunk's units and its
+  own spacers, so a hole of an earlier chunk that nobody filled is passed down
+  the deck. Holes under five rows (no card is that short; a placeholder is
+  four) count as taken, and nothing more than 3000 rows above the chunk's end
+  is offered. The outline is read from the laid-out chunk and changes with it:
+  a fill, an image, a replaced or resized unit, a unit added or removed,
+  another width or density.
+- **Following.** A chunk follows its predecessor by starting `depth` rows above
+  that chunk's end (`--interlock-rows`, which `tray.css` turns into a negative
+  top margin) and holding one invisible spacer per taken run. The browser's
+  dense packing then puts the chunk's cards into the holes. Spacers and the
+  custom property live in the chunk's **shadow tree**; the units are shown
+  through its one slot. A chunk's children are therefore its units and nothing
+  else, for `35_units.js`, `55_chunks.js`, the tests and every selector. The
+  first chunk of a deck follows nothing: decks do not interlock with each
+  other, and a deck of one chunk has no shadow tree at all.
+- **Spacer runs are cut.** Blink does not try every row for a card that does
+  not fit: it continues at the row where the nearest item crossing the current
+  row ends. One long spacer beside a shorter one would hide the hole under the
+  shorter one, so every run is cut wherever any run ends.
+- **The cascade.** A chunk whose outline changed makes the next chunk follow
+  anew, which may change that chunk's outline, and so on. This runs once per
+  task, in a microtask after the layout calls, in document order. It stops at
+  a chunk whose predecessor's outline is the one it already follows, at the
+  end of the deck, and at a chunk that is in a collapsed section or further
+  than 2000 px from the window together with its predecessor. Such a chunk is
+  left stale (it may overlap its predecessor, unseen) until an
+  `IntersectionObserver` with the same margin reports it near, which it also
+  does for a chunk of a section that opens. Collapsed is read from the
+  height of the section bodies around the chunk, not from `.collapsed`: the
+  class is still there while a section opens, which is when the observer
+  reports its chunks, and it reports them once. A pass that has
+  run 50 ms hands the rest to the next animation frame. Following a chunk
+  whose units are all measured costs one packing of that chunk.
+- **What may move.** A chunk's own change packs the whole chunk anew, as
+  before. A change in another chunk moves only placeholders and cards filled
+  in the same task: the filled units an earlier pass left in the chunk are
+  pinned to their cells (`.interlock-pinned`, `--pin-*`), and the group is
+  moved down by the fewest rows that clear the new outline, never apart, and
+  up (until it touches) only when the group is the whole chunk. A group that
+  would have to go down by more than the height of the window has lost the holes
+  it sat in (that chunk was packed anew above them) and is packed anew too. Its place is kept relative to the filled units of the chunk before,
+  so a card sitting in a hole stays there while that chunk's end changes.
+  Pins last until the chunk's own next change: a layout that measures
+  nothing (a window that only changed height) is none. When every unit is
+  measured anew (`chunksRemeasured`: page width, density, font) all
+  interlocks are dropped and every chunk is compared again by the pass after
+  the layout, as a spacer may name a column that no longer exists. For a
+  window's width the layout waits until the width is still, and the
+  interlocks are dropped when the width changes (`dropInterlocks`). A
+  scrollbar that comes or goes changes no width: the page keeps its room
+  (`scrollbar-gutter: stable` in `tray.css`). While a pass changes chunks, the reader's place is
+  held by scrolling: the first unit on screen, of the last chunk on screen
+  that has one, which an earlier pass left in place. A card filled in the
+  same task is never held (the pass may pack it anywhere), nor one of a chunk
+  with a change of its own in that task (the change packs it anew), and a
+  pass that finds no such unit scrolls nothing.
+- **Pointer.** Chunk boxes overlap; units never do. Every unit is a
+  `.card-frame`, which is positioned, and so lies above every chunk box for
+  painting and for the pointer: a later chunk's box does not cover an earlier
+  chunk's cards.
+- **For windowing.** Per chunk the module keeps its outline and, of the
+  outline it follows, the runs, depth and signature (`_interlockOf`). With the
+  chunk's height that is everything a chunk needs from its predecessor: a
+  chunk can be packed while the predecessor's nodes are gone, if the
+  predecessor's outline is kept. A shadow root is not part of `innerHTML` or
+  `outerHTML` and the state is keyed by the element, so a chunk rebuilt from
+  markup follows nothing until a pass has compared it; rebuilding one means
+  creating the element and letting `chunkChanged` run, not restoring markup.
+
+Known limits: reading upward, or jumping into the middle of a deck, fills
+chunks above cards that are already shown. A chunk that is filled from its end
+upward is packed anew with every fill, as it always was, and its cards move;
+the cards of the next chunk that sit in its holes then lose their places and
+are packed anew as well. Keeping cards still while the page above them fills
+needs their heights before they are shown, which is the scroll-stability step.
+
 ## Drag & Drop
 
 Card frames and note groups are HTML5-draggable (edit mode only). Dragging a
@@ -1474,7 +1573,9 @@ apps) are additionally refused by the page's own dragover/drop handlers
 - **Chunked layout** — a deck's cards are split into grids of `CHUNK_UNITS`
   (`tray/builder.py`), so a fill, an image load or a targeted update packs one
   chunk, whatever the size of the deck. Dense packing cannot reach across
-  a chunk boundary, which can leave blank space at the bottom of a chunk.
+  a chunk boundary; `48_interlock.js` packs each chunk around the end of the
+  one before, which costs one more packing of the following chunk when a
+  chunk's end changes (see *Interlock*).
 - **Kept measurements** — measuring is what a layout costs: it forces a reflow
   of the chunk, and a card trying a wider span forces a second one. Each unit
   therefore keeps its measurement (`50_grid.js`), and a fill of 20 cards
@@ -1527,6 +1628,7 @@ Anki collection** — no mocked data layer (285 tests total):
    the op-driven refresh pipeline, toasts, and targeted refreshes end-to-end on
    the Python side.
 3. **Live DOM** (`test_dom_lazy_load.py`, `test_dom_chunks.py`, `test_dom_grid.py`,
+   `test_dom_interlock.py`,
    `test_dom_unit_order.py`,
    `test_dom_state_sync.py`, `test_dom_card_sheets.py`,
    `test_drag_drop.py`, `test_multiselect.py`, via `webview_harness.py`) — the
