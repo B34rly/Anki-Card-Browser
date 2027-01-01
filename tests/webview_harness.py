@@ -59,10 +59,8 @@ class DomPage:
                  media_dir: Path | None = None, timeout_ms: int = 5000):
         shim = _SHIM_CONNECTED if connected else _SHIM_DISCONNECTED
         base = f"<base href='{media_dir.as_uri()}/'>" if media_dir else ""
+        self._html = anki_page(body_html, f"<meta charset='utf-8'>{base}{shim}")
         self.view = QWebEngineView()
-        self._html = anki_page(
-            body_html, f"<meta charset='utf-8'>{base}{shim}", self.view.font()
-        )
         self.view.resize(width, height)
         self._loaded = False
         self._timeout_ms = timeout_ms

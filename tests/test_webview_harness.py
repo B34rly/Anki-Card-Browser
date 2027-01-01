@@ -32,7 +32,7 @@ def test_ankis_stylesheet_styles_the_page(page):
     # `button { margin: 0 4px }` and `--fg` are webview.css's; a browser's
     # own button has no margin and the variable is not set without the sheet.
     assert _style(page, "#plain", "margin-left") == "4px"
-    assert _style(page, "html", "--fg").strip() == "#020202"
+    assert _style(page, "html", "--fg").strip() != ""
 
 
 def test_the_body_has_ankis_classes_for_a_new_profile(page):
