@@ -197,9 +197,9 @@ def deck_node(col, name: str):
 # ── Sidebar tree rows ──
 
 
-def sidebar_row(deck_tree, *labels):
+def sidebar_row(sidebar, *labels):
     """The sidebar row reached by following *labels* down from the top."""
-    item = deck_tree._tree.invisibleRootItem()
+    item = sidebar._tree.invisibleRootItem()
     for label in labels:
         matches = [
             item.child(i) for i in range(item.childCount())
@@ -216,14 +216,14 @@ def sidebar_labels(item) -> list[str]:
     return [item.child(i).text(0) for i in range(item.childCount())]
 
 
-def click_sidebar_row(deck_tree, item) -> None:
+def click_sidebar_row(sidebar, item) -> None:
     """A real left click on *item*'s label; the tree must be laid out."""
     from aqt.qt import Qt
     from PyQt6.QtTest import QTest
 
-    deck_tree.resize(300, 600)
-    deck_tree.show()
-    tree = deck_tree._tree
+    sidebar.resize(300, 600)
+    sidebar.show()
+    tree = sidebar._tree
     tree.scrollToItem(item)
     rect = tree.visualItemRect(item)
     assert rect.isValid(), f"row {item.text(0)!r} is not visible"

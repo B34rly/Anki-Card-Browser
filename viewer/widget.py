@@ -85,7 +85,7 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
         self.tray.visible_section_changed.connect(self._on_visible_section)
         self.tray.subdeck_created.connect(self._refresh_current_deck)
         self.tray.tags_changed.connect(self._tag_combo.mark_stale)
-        self.tray.tags_changed.connect(self._deck_tree.refresh_tags)
+        self.tray.tags_changed.connect(self._sidebar.refresh_tags)
         self.tray.flags_updated.connect(self._on_flags_updated)
         self.tray.notetypes_updated.connect(self._on_notetypes_updated)
         self.tray.tag_filter_requested.connect(self._on_tag_filter_requested)
@@ -103,7 +103,7 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
 
         outer.addWidget(self._splitter)
 
-        # Apply the default View/Edit mode now that the tray + deck tree exist
+        # Apply the default View/Edit mode now that the tray + sidebar exist
         # (setChecked is signal-blocked, then applied explicitly to avoid both a
         # missed apply when already unchecked and a double-apply when toggled).
         self._mode_btn.blockSignals(True)
@@ -177,9 +177,9 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
         # populate resets the tree to the saved expansion state). Under the
         # all-decks root the children are real top-level decks, so their
         # names must not be prefixed with the pseudo-deck's label.
-        self._deck_tree.populate(node, "" if int(deck_id) == 0 else deck_name)
+        self._sidebar.populate(node, "" if int(deck_id) == 0 else deck_name)
         if self._search.text().strip():
-            self._deck_tree.filter(self._search.text())
+            self._sidebar.filter(self._search.text())
 
         # Render all subdecks in a continuous scroll
         self.tray.set_deck_tree(node, deck_name)
@@ -190,7 +190,7 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
         self.tray.scroll_to_deck(deck_id)
 
     def _on_visible_section(self, deck_id: int) -> None:
-        self._deck_tree.highlight_deck(deck_id)
+        self._sidebar.highlight_deck(deck_id)
 
     def _refresh_current_deck(self) -> None:
         """Re-render both the sidebar tree and the card tray for the current deck."""
@@ -202,7 +202,7 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
     # ── Sidebar name filter ──
 
     def _on_search_changed(self, text: str) -> None:
-        self._deck_tree.filter(text)
+        self._sidebar.filter(text)
 
     # ── Grid / table view ──
 
@@ -229,7 +229,7 @@ class CardBrowserWidget(QWidget, FilteringMixin, AutoRefreshMixin, UndoMixin):
     def _on_mode_toggled(self, checked: bool) -> None:
         self._edit_mode = checked
         self.tray.edit_mode = checked
-        self._deck_tree.edit_mode = checked
+        self._sidebar.edit_mode = checked
         self._update_mode_icon()
 
     def _update_mode_icon(self) -> None:

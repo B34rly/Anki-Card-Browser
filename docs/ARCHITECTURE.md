@@ -39,9 +39,10 @@ card-browser/
 │   └── __init__.py            Re-exports the public builder surface (`from ..rendering import …`)
 ├── decks/                  The deck side of the browser
 │   ├── data.py                Pure data helpers over col.decks — deck tree queries
-│   ├── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards), shared by sidebar + tray
-│   └── sidebar.py             DeckTree widget (QTreeWidget) — the sidebar tree and its Decks section
-├── sidebar/                The sidebar tree's other sections
+│   └── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards), shared by sidebar + tray
+├── sidebar/                The sidebar: one tree of sections
+│   ├── tree.py                SidebarTree widget (QTreeWidget) — places the sections, routes clicks, menus and card drops
+│   ├── decks.py               DeckSection — the Decks section: deck rows, collapse state, name filter, context menu
 │   └── tags.py                TagSection — the Tags section, rows created as they are expanded
 ├── tray/                   The card tray: webview + Python↔JS bridge
 │   ├── tray.py                 CardTray widget — state contract, op-driven refresh pipeline, bridge dispatch table
@@ -201,7 +202,7 @@ shown in a card's corner, and its `STATE_ICONS`.
   marks it dirty (revealing the Revert/Save bar); Save/Revert wire to
   `saveNoteEdit()`/`revertNoteEdit()`.
 
-### `decks/` — deck tree queries, mutations, sidebar
+### `decks/` — deck tree queries and mutations
 
 **`data.py`** — stateless functions over `mw.col.decks`:
 `get_top_level_decks()` (`[(deck_id, name), ...]` for the combo box) and
@@ -213,32 +214,37 @@ tray's header "+" menus, so the dialogs and validation exist once:
 `prompt_rename_deck`, `confirm_delete_deck`. Each returns True when the
 collection changed so the caller can refresh.
 
-**`sidebar.py`** — **`DeckTree`**, a `QWidget` wrapping a `QTreeWidget`: the
-sidebar tree. It has two section rows, in Anki's order, **Decks** and **Tags**.
-It owns the Decks section; the Tags section is built and interpreted by
-`sidebar.TagSection`, and `DeckTree` only places it and routes its rows'
-expand and click events to it.
-- `populate()` rebuilds the deck rows under **Decks** from an Anki
-  `DeckTreeNode` and leaves the other section alone; a deck click emits
-  `deck_selected(deck_id, full_name)`.
-- A click on a row that stands for a search (a tag, **Untagged**, the **Tags**
-  row) emits `search_requested(query)` with an Anki search string.
+### `sidebar/` — the sidebar tree
+
+**`tree.py`** — **`SidebarTree`**, a `QWidget` wrapping a `QTreeWidget`. It
+owns the view, its look and its signals, and places the sections in Anki's
+order, **Decks** then **Tags**. What a section's rows are and mean is the
+section's business; the tree routes clicks, expansion, the context menu and
+card drops to the section that owns the row.
+- A deck click emits `deck_selected(deck_id, full_name)`; a click on a row
+  that stands for a search (a tag, **Untagged**, the **Tags** row) emits
+  `search_requested(query)` with an Anki search string.
 - `highlight_deck()` follows the tray's visible section only while no
   non-deck row is selected, so a clicked tag stays selected and in view.
+- `edit_mode` gates the context menu and card drops; drops are accepted on
+  deck rows only and emit `cards_dropped(deck_id, cids)`.
+
+**`decks.py`** — **`DeckSection`** owns the **Decks** row and the deck rows
+below it.
+- `populate()` rebuilds the deck rows from an Anki `DeckTreeNode`; the other
+  sections are left alone.
 - Expansion state is persisted per collection (`cardBrowser_sidebar_collapsed`,
   a separate set from the tray's — the two views collapse independently) and
   restored on every populate. Only user clicks write state: populate/filter
-  restore passes block the tree's signals (like `highlight_deck` does), and
-  an active name filter sets `_filtered` so its temporary match-expansion —
-  and clicks on that ephemeral view — never persist.
+  restore passes block the tree's signals, and an active name filter sets
+  `_filtered` so its temporary match-expansion — and clicks on that ephemeral
+  view — never persist.
 - Text filtering shows only matching deck branches, expanded for the duration
   of the filter; clearing it restores the saved expansion state. The Tags
   section is not filtered.
-- Context menu (edit mode): "Add card", "Add child subdeck", "Add sibling subdeck"
-  (siblings only for non-root decks), "Rename deck", "Delete deck".
-- Card drops are accepted on deck rows only.
-
-### `sidebar/` — the sidebar tree's other sections
+- Context menu: "Add card", "Add child subdeck", "Add sibling subdeck"
+  (siblings only for non-root decks), "Rename deck", "Delete deck", through
+  the flows in `decks/ops.py`.
 
 **`tags.py`** — **`TagSection`** owns the **Tags** row and everything below
 it: **Untagged**, then the collection's tags as a tree (all of them, as in
@@ -480,7 +486,7 @@ the tray and owns deck navigation, the View/Edit mode and the grid/table
 toggle; the rest of its behaviour lives in three mixins (`filtering.py`,
 `auto_refresh.py`, `undo.py`, below).
 - **Left panel**: top-level deck `QComboBox`, subdeck-search `QLineEdit`, the
-  view/edit toggle and a refresh button, and a `DeckTree` sidebar.
+  view/edit toggle and a refresh button, and a `SidebarTree`.
 - **Right panel**: a two-row filter toolbar, a collapsible advanced filter panel
   (built by `filter_bar.py`), and a `CardTray` webview.
 - Connected via a `QSplitter`.
@@ -910,7 +916,7 @@ Toggled by the eye/pencil button (defaults to **Edit**, set by `default_edit_mod
 
 The mode flows `CardBrowserWidget._on_mode_toggled()` (`viewer/widget.py`) →
 `CardTray.edit_mode` (→ `setEditMode()` in JS, which also clears any active
-selection) and `DeckTree.edit_mode` (`decks/sidebar.py`, gates the context menu).
+selection) and `SidebarTree.edit_mode` (`sidebar/tree.py`, gates the context menu and card drops).
 
 ## Detail Overlay
 

@@ -24,13 +24,13 @@ from aqt.qt import (
     Qt,
 )
 
-from ..decks.sidebar import DeckTree
+from ..sidebar import SidebarTree
 from .searches import open_saved_search_menu
 
 
 def build_deck_panel(widget) -> QWidget:
     """Left panel: deck dropdown, name filter + mode/refresh/undo buttons,
-    and the deck tree."""
+    and the sidebar tree."""
     left_panel = QWidget()
     left_panel.setMinimumWidth(180)
     left_layout = QVBoxLayout(left_panel)
@@ -81,12 +81,12 @@ def build_deck_panel(widget) -> QWidget:
 
     left_layout.addLayout(search_row)
 
-    widget._deck_tree = DeckTree()
-    widget._deck_tree.deck_selected.connect(widget._on_tree_deck_selected)
-    widget._deck_tree.subdeck_created.connect(widget._refresh_current_deck)
-    widget._deck_tree.cards_dropped.connect(widget._on_sidebar_drop)
-    widget._deck_tree.search_requested.connect(widget.set_search_query)
-    left_layout.addWidget(widget._deck_tree, 1)
+    widget._sidebar = SidebarTree()
+    widget._sidebar.deck_selected.connect(widget._on_tree_deck_selected)
+    widget._sidebar.subdeck_created.connect(widget._refresh_current_deck)
+    widget._sidebar.cards_dropped.connect(widget._on_sidebar_drop)
+    widget._sidebar.search_requested.connect(widget.set_search_query)
+    left_layout.addWidget(widget._sidebar, 1)
     return left_panel
 
 

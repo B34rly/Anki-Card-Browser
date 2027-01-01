@@ -1,0 +1,208 @@
+"""The sidebar tree widget.
+
+SidebarTree owns the tree view, its look and its signals, and places the
+sections in Anki's order. What a section's rows are and what they mean is the
+section's business (decks.DeckSection, tags.TagSection); this module routes
+clicks, expansion, the context menu and card drops to the one that owns the
+row.
+"""
+from __future__ import annotations
+
+import re
+
+from aqt.qt import (
+    QWidget,
+    QVBoxLayout,
+    QTreeWidget,
+    QTreeWidgetItem,
+    Qt,
+    pyqtSignal,
+)
+
+from .decks import DeckSection
+from .tags import TagSection
+
+# The tray's card drags carry their lead cids as comma-separated text.
+_DRAG_CIDS_RE = re.compile(r"^\d+(,\d+)*$")
+
+
+class _DropTreeWidget(QTreeWidget):
+    """QTreeWidget that accepts the tray's in-app card drags.
+
+    The grid's HTML5 drags re-enter Qt as native drags whose text/plain
+    payload is the lead cid list, so the sidebar is a natural drop target
+    for cross-tree moves. External drags (files, text from other apps) have
+    no in-app source widget and are refused outright.
+    """
+
+    def __init__(self, owner: "SidebarTree"):
+        super().__init__()
+        self._owner = owner
+        self.setAcceptDrops(True)
+
+    def _drag_cids(self, evt) -> str | None:
+        """The dragged cid list, or None when this drop must be refused."""
+        if not self._owner.edit_mode:
+            return None
+        if evt.source() is None:  # not an in-app drag
+            return None
+        md = evt.mimeData()
+        if md is None or not md.hasText():
+            return None
+        text = md.text().strip()
+        return text if _DRAG_CIDS_RE.match(text) else None
+
+    def dragEnterEvent(self, evt):
+        if self._drag_cids(evt):
+            evt.acceptProposedAction()
+        else:
+            evt.ignore()
+
+    def dragMoveEvent(self, evt):
+        item = self.itemAt(evt.position().toPoint())
+        if self._owner.deck_id_of(item) is None or not self._drag_cids(evt):
+            evt.ignore()
+            return
+        self.setCurrentItem(item)  # highlight the deck under the cursor
+        evt.acceptProposedAction()
+
+    def dropEvent(self, evt):
+        cids = self._drag_cids(evt)
+        deck_id = self._owner.deck_id_of(self.itemAt(evt.position().toPoint()))
+        if not cids or deck_id is None:
+            evt.ignore()
+            return
+        evt.acceptProposedAction()
+        self._owner.cards_dropped.emit(deck_id, cids)
+
+
+class SidebarTree(QWidget):
+    """The sidebar tree: a Decks section of subdecks and a Tags section.
+
+    Emits `deck_selected` when a deck is clicked and `search_requested` when
+    a row that stands for a search is.
+    """
+
+    # Emits (deck_id, full_deck_name) when the user clicks a deck
+    # Use 'object' for deck_id — Anki IDs are 64-bit and overflow C++ int
+    deck_selected = pyqtSignal(object, str)
+
+    # Emits the Anki search string of a clicked row (a tag, "Untagged", …)
+    search_requested = pyqtSignal(str)
+
+    # Emits when a subdeck is created via the context menu
+    subdeck_created = pyqtSignal()
+
+    # Emits (deck_id, "cid,cid,…") when cards from the grid are dropped on
+    # a deck row (deck_id as object — Anki ids overflow C++ int)
+    cards_dropped = pyqtSignal(object, str)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._edit_mode: bool = False
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        self._tree = _DropTreeWidget(self)
+        self._tree.setHeaderHidden(True)
+        self._tree.setStyleSheet("""
+            QTreeWidget {
+                border: none;
+                background: palette(base);
+                font-size: 13px;
+                outline: none;
+            }
+            QTreeWidget::item {
+                padding: 4px 2px;
+            }
+            QTreeWidget::item:hover {
+                background: palette(midlight);
+            }
+            QTreeWidget::item:selected {
+                background: palette(highlight);
+                color: palette(highlighted-text);
+            }
+        """)
+        layout.addWidget(self._tree)
+
+        # Sections in Anki's order. They exist before the tree's signals are
+        # connected: the handlers route to them.
+        self._decks = DeckSection(self._tree)
+        self._tags = TagSection(self._tree)
+
+        self._tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._tree.customContextMenuRequested.connect(self._on_context_menu)
+        self._tree.itemClicked.connect(self._on_item_clicked)
+        self._tree.itemExpanded.connect(
+            lambda item: self._on_expand_changed(item, expanded=True)
+        )
+        self._tree.itemCollapsed.connect(
+            lambda item: self._on_expand_changed(item, expanded=False)
+        )
+
+    @property
+    def edit_mode(self) -> bool:
+        return self._edit_mode
+
+    @edit_mode.setter
+    def edit_mode(self, value: bool) -> None:
+        self._edit_mode = value
+
+    # ── Decks section ──
+
+    def populate(self, root_node, parent_path: str = "") -> None:
+        """Rebuild the deck rows from an Anki DeckTreeNode; other sections stay."""
+        self._decks.populate(root_node, parent_path)
+
+    def filter(self, text: str) -> None:
+        """Show only deck rows whose name (or descendants) match *text*."""
+        self._decks.filter(text)
+
+    def deck_id_of(self, item: QTreeWidgetItem | None) -> int | None:
+        """The deck *item* stands for; None if it is no deck row."""
+        return self._decks.deck_id(item)
+
+    def highlight_deck(self, deck_id: int) -> None:
+        """Select the tree item for *deck_id* without emitting signals.
+
+        The highlight follows the tray only while no other section's row is
+        selected: a clicked tag stays selected and in view, instead of the
+        tree jumping back to a deck row each time the tray scrolls.
+        """
+        if any(self.deck_id_of(row) is None for row in self._tree.selectedItems()):
+            return
+        item = self._decks.row_for(deck_id)
+        if item is None:
+            return
+        self._tree.blockSignals(True)
+        self._tree.setCurrentItem(item)
+        self._tree.scrollToItem(item)
+        self._tree.blockSignals(False)
+
+    # ── Tags section ──
+
+    def refresh_tags(self) -> None:
+        """The collection's tags may have changed: rebuild the Tags section."""
+        self._tags.refresh()
+
+    # ── Routing ──
+
+    def _on_expand_changed(self, item: QTreeWidgetItem, expanded: bool) -> None:
+        if not self._tags.expansion_changed(item, expanded):
+            self._decks.expansion_changed(item, expanded)
+
+    def _on_item_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
+        deck_id = self.deck_id_of(item)
+        if deck_id is not None:
+            self.deck_selected.emit(deck_id, self._decks.full_name(item))
+        elif search := self._tags.search_for(item):
+            self.search_requested.emit(search)
+
+    def _on_context_menu(self, pos) -> None:
+        if not self._edit_mode:
+            return
+        item = self._tree.itemAt(pos)
+        if item is None:
+            return
+        if self._decks.run_menu(item, self, self._tree.viewport().mapToGlobal(pos)):
+            self.subdeck_created.emit()

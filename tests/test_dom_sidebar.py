@@ -17,7 +17,7 @@ _CARD_CIDS_JS = (
 
 def _page_after_click(widget, *row_path):
     """Click the sidebar row at *row_path*; return (page, handled pycmds)."""
-    tree = widget._deck_tree
+    tree = widget._sidebar
     click_sidebar_row(tree, sidebar_row(tree, *row_path))
     page = DomPage(widget.tray._web.page_html)
     page.wait_loaded()
@@ -34,7 +34,7 @@ def test_dom_clicking_a_tag_shows_its_cards_and_its_child_tags_cards(widget, fak
     plum = add_basic_note(col, "Parent::Alpha", "plum", "", tags=["cooking::fruit"])
     add_basic_note(col, "Parent", "leek", "", tags=["cooking::veg"])
     widget._refresh_current_deck()
-    tree = widget._deck_tree
+    tree = widget._sidebar
     sidebar_row(tree, "Tags").setExpanded(True)
     sidebar_row(tree, "Tags", "cooking").setExpanded(True)
 
@@ -57,7 +57,7 @@ def test_dom_clicking_a_tag_shows_its_cards_and_its_child_tags_cards(widget, fak
 
 def test_dom_clicking_untagged_shows_the_cards_without_tags(widget, fake_mw):
     cids = fake_mw.col._test_cids
-    sidebar_row(widget._deck_tree, "Tags").setExpanded(True)
+    sidebar_row(widget._sidebar, "Tags").setExpanded(True)
 
     page, _handled = _page_after_click(widget, "Tags", "Untagged")
     try:

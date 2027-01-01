@@ -1,7 +1,9 @@
-"""Sections of the sidebar tree other than decks.
+"""The sidebar: one tree of sections, in Anki's order.
 
+tree: the SidebarTree widget, which places the sections and routes events.
+decks: the Decks section, the subdecks of the deck on show.
 tags: the Tags section, whose rows are created as they are expanded.
 """
-from .tags import TagSection
+from .tree import SidebarTree
 
-__all__ = ["TagSection"]
+__all__ = ["SidebarTree"]

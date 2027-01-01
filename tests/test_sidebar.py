@@ -21,8 +21,8 @@ _CFG_KEY = "cardBrowser_sidebar_collapsed"
 
 
 def _make_tree(fake_mw):
-    sidebar = addon_module("decks.sidebar")
-    w = sidebar.DeckTree()
+    sidebar = addon_module("sidebar.tree")
+    w = sidebar.SidebarTree()
     w.populate(deck_node(fake_mw.col, "Parent"), "Parent")
     return w
 
@@ -37,16 +37,16 @@ def test_collapse_persists_across_populate(qapp, fake_mw):
     alpha_did = col.decks.id_for_name("Parent::Alpha")
 
     w = _make_tree(fake_mw)
-    item = w._find_item(alpha_did)
+    item = sidebar_row(w, "Decks", "Alpha")
     assert item.isExpanded()  # default: everything open
 
     item.setExpanded(False)  # user collapse → persisted
     assert alpha_did in _saved(col)
 
     w2 = _make_tree(fake_mw)  # fresh widget = reopen/restart
-    assert not w2._find_item(alpha_did).isExpanded()
+    assert not sidebar_row(w2, "Decks", "Alpha").isExpanded()
 
-    w2._find_item(alpha_did).setExpanded(True)  # user expand → un-persisted
+    sidebar_row(w2, "Decks", "Alpha").setExpanded(True)  # user expand → un-persisted
     assert alpha_did not in _saved(col)
 
 
@@ -58,7 +58,7 @@ def test_populate_does_not_write_state(qapp, fake_mw):
     col.set_config(_CFG_KEY, [alpha_did])
 
     w = _make_tree(fake_mw)
-    assert not w._find_item(alpha_did).isExpanded()
+    assert not sidebar_row(w, "Decks", "Alpha").isExpanded()
     assert _saved(col) == {alpha_did}  # unchanged by the restore pass
 
 
@@ -68,16 +68,16 @@ def test_filter_expansion_is_temporary(qapp, fake_mw):
     alpha_did = col.decks.id_for_name("Parent::Alpha")
 
     w = _make_tree(fake_mw)
-    w._find_item(alpha_did).setExpanded(False)
+    sidebar_row(w, "Decks", "Alpha").setExpanded(False)
     assert alpha_did in _saved(col)
 
     w.filter("deep")  # match inside Alpha → visually expanded
-    assert w._find_item(alpha_did).isExpanded()
+    assert sidebar_row(w, "Decks", "Alpha").isExpanded()
     assert alpha_did in _saved(col)  # ...but not persisted
 
     w.filter("")  # clearing restores the saved state, not expand-all
-    assert not w._find_item(alpha_did).isExpanded()
-    alpha_item = w._find_item(alpha_did)
+    assert not sidebar_row(w, "Decks", "Alpha").isExpanded()
+    alpha_item = sidebar_row(w, "Decks", "Alpha")
     assert not alpha_item.isHidden()
 
 
