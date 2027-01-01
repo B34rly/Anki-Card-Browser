@@ -672,6 +672,23 @@ def test_the_deck_menu_reports_a_new_subdeck(qapp, fake_mw, monkeypatch):
     assert created == [True]
 
 
+def test_the_deck_menu_exports_the_deck_through_ankis_dialog(
+    qapp, fake_mw, monkeypatch
+):
+    w = _edit_tree(fake_mw, tagged=False)
+    created: list[bool] = []
+    w.subdeck_created.connect(lambda: created.append(True))
+    exported: list[int] = []
+    # Anki's Export dialog is the boundary; it needs the real main window.
+    monkeypatch.setattr(
+        addon_module("sidebar.decks"), "open_export_deck", exported.append
+    )
+    _choose_from_menu(monkeypatch, "Export deck\u2026")
+    _context_menu(w, sidebar_row(w, "Decks", "Alpha"))
+    assert exported == [fake_mw.col.decks.id_for_name("Parent::Alpha")]
+    assert created == []  # nothing changed, so nothing is rebuilt
+
+
 def test_dropping_cards_on_a_deck_row_reports_the_deck_and_the_cards(qapp, fake_mw):
     w = _edit_tree(fake_mw, tagged=False)
     dropped: list[tuple] = []

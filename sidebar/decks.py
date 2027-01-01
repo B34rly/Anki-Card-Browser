@@ -14,6 +14,7 @@ from .rows import not_draggable
 from ..decks.ops import (
     confirm_delete_deck,
     open_add_cards,
+    open_export_deck,
     prompt_new_subdeck,
     prompt_rename_deck,
     reparent_deck,
@@ -174,11 +175,14 @@ class DeckSection:
             add_sibling_action = menu.addAction("Add sibling subdeck\u2026")
         menu.addSeparator()
         rename_action = menu.addAction("Rename deck\u2026")
+        export_action = menu.addAction("Export deck\u2026")
         delete_action = menu.addAction("Delete deck\u2026")
         chosen = menu.exec(global_pos)
 
         if chosen == add_card_action:
             open_add_cards(deck_id)
+        elif chosen == export_action:
+            open_export_deck(deck_id)
         elif chosen == add_child_action:
             return prompt_new_subdeck(parent, full_name)
         elif add_sibling_action and chosen == add_sibling_action:

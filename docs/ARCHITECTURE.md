@@ -287,8 +287,8 @@ below it.
   of the filter; clearing it restores the saved expansion state. The Tags
   section is not filtered.
 - Context menu: "Add card", "Add child subdeck", "Add sibling subdeck"
-  (siblings only for non-root decks), "Rename deck", "Delete deck", through
-  the flows in `decks/ops.py`.
+  (siblings only for non-root decks), "Rename deck", "Export deck", "Delete
+  deck", through the flows in `decks/ops.py`.
 - A deck row dropped on another deck row becomes its subdeck; dropped on the
   **Decks** row it goes directly under the deck on show (the top level under
   "All decks"). Not offered onto itself, its own subdecks, or the parent it
