@@ -244,8 +244,9 @@ html { scrollbar-gutter: stable; }
 }
 #overlay-close:hover { color: CanvasText; background: color-mix(in srgb, CanvasText 8%, Canvas); }
 
-/* Lock scroll when overlay is open */
-body.overlay-open { overflow: hidden; padding-right: var(--scrollbar-w, 0px); }
+/* Lock scroll when overlay is open. The scrollbar goes and its room stays
+   (scrollbar-gutter above): the page behind keeps its width. */
+body.overlay-open { overflow: hidden; }
 
 /* ── Detail overlay (card / group inspector) ── */
 #overlay-card { width: min(920px, 92vw); }

@@ -27,8 +27,6 @@ function _openOverlay() {
     }
     if (overlay.classList.contains('open')) return;  /* refresh in place */
     overlay.classList.add('open');
-    var scrollbarW = window.innerWidth - document.documentElement.clientWidth;
-    document.documentElement.style.setProperty('--scrollbar-w', scrollbarW + 'px');
     document.body.classList.add('overlay-open');
     /* Trigger animated entrance on next frame */
     requestAnimationFrame(function() {
@@ -204,7 +202,6 @@ function closeOverlay() {
     if (!overlay.classList.contains('open') || _overlayCloseTimer) return;
     overlay.classList.remove('visible');
     document.body.classList.remove('overlay-open');
-    document.documentElement.style.removeProperty('--scrollbar-w');
     if (_overlayId !== null) {
         _overlayId = null;
         /* Tell Python so it stops refreshing a closed detail view. */

@@ -768,6 +768,36 @@ def test_scrollbar_that_appears_changes_no_width(seam_tray, fake_mw):
         assert _intersecting(page) == []
 
 
+def test_open_detail_overlay_changes_no_width(seam_tray, fake_mw):
+    """The page does not scroll under the open overlay and shows no
+    scrollbar. Its room is kept all the same: at a width that is just enough
+    for three columns, no chunk gets narrower and no card moves, when the
+    overlay opens and when it closes."""
+    keys = _keys(seam_tray)
+    widths = (
+        "Array.from(document.querySelectorAll('.card-chunk'))"
+        ".map(function(c) { return c.clientWidth; })"
+    )
+    with _open(seam_tray, fake_mw.col, width=908, height=600) as page:
+        _fill(seam_tray, [page], keys[:2 * CHUNK])
+        before = page.run_js(widths), _boxes(page)
+        assert page.run_js(
+            "getComputedStyle(document.querySelector('.card-chunk')).gridTemplateColumns"
+        ) == "280px 280px 280px"
+        page.run_js(f"{_unit_js(keys[0])}.click(); true")
+        spin(200)
+        request, = [c for c in page.drain_pycmds() if c.startswith("card_detail:")]
+        seam_tray._on_bridge_cmd(request)
+        _replay(seam_tray, [page])
+        spin(500)
+        assert page.run_js("getComputedStyle(document.body).overflowY") == "hidden"
+        assert (page.run_js(widths), _boxes(page)) == before
+        page.run_js("closeOverlay(); true")
+        spin(500)
+        assert page.run_js("document.body.classList.contains('overlay-open')") is False
+        assert (page.run_js(widths), _boxes(page)) == before
+
+
 # ── Pointer and keyboard across a seam ──
 
 # The element the pointer is over at the middle of a unit, scrolled into view.
