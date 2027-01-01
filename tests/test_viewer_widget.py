@@ -92,50 +92,24 @@ def test_tag_pill_request_sets_combo_and_filters(widget, fake_mw):
     assert widget.tray._filters.tag_filter == "baking"
 
 
-# ── Sidebar tags: a click searches ──
+# ── Sidebar tags (what the page then shows: test_dom_sidebar.py) ──
 
 
-def _rendered_fronts(widget, fronts) -> set[str]:
-    page = widget.tray._web.page_html
-    return {front for front in fronts if front in page}
-
-
-_FRONTS = ("apple pie", "banana bread", "cherry cake", "date scone",
-           "elderberry jam", "lemon", "plum", "leek")
-
-
-def test_clicking_a_sidebar_tag_shows_its_cards_and_its_child_tags_cards(
+def test_clicking_a_sidebar_tag_applies_its_search_without_the_debounce(
     widget, fake_mw
 ):
     from conftest import click_sidebar_row, sidebar_row
 
-    col = fake_mw.col
-    add_basic_note(col, "Parent", "lemon", "", tags=["cooking::fruit::citrus"])
-    add_basic_note(col, "Parent::Alpha", "plum", "", tags=["cooking::fruit"])
-    add_basic_note(col, "Parent", "leek", "", tags=["cooking::veg"])
+    add_basic_note(fake_mw.col, "Parent", "lemon", "", tags=["cooking::fruit"])
     widget._refresh_current_deck()
-
     tree = widget._deck_tree
     sidebar_row(tree, "Tags").setExpanded(True)
     sidebar_row(tree, "Tags", "cooking").setExpanded(True)
     click_sidebar_row(tree, sidebar_row(tree, "Tags", "cooking", "fruit"))
 
     assert widget._card_search.text() == "tag:cooking::fruit"
-    assert not widget._search_timer.isActive()  # applied at once, not debounced
-    assert _rendered_fronts(widget, _FRONTS) == {"lemon", "plum"}
-
-
-def test_clicking_untagged_in_the_sidebar_shows_the_cards_without_tags(
-    widget, fake_mw
-):
-    from conftest import click_sidebar_row, sidebar_row
-
-    tree = widget._deck_tree
-    sidebar_row(tree, "Tags").setExpanded(True)
-    click_sidebar_row(tree, sidebar_row(tree, "Tags", "Untagged"))
-    assert _rendered_fronts(widget, _FRONTS) == {
-        "apple pie", "cherry cake", "elderberry jam",
-    }
+    assert widget.tray._filters.search_text == "tag:cooking::fruit"
+    assert not widget._search_timer.isActive()
 
 
 def test_a_tag_added_in_the_tray_appears_in_the_open_tags_section(widget, fake_mw):
