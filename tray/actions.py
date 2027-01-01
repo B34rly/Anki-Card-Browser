@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from anki.cards import CardId
 from anki.decks import DeckId
+from anki.notes import NoteId
 from aqt.operations import CollectionOp
 from aqt.qt import QInputDialog, QMessageBox
 
@@ -46,6 +47,16 @@ def _start_op(parent, op, msg: str | None = None) -> None:
 
 def _cards_label(n: int) -> str:
     return f"{n} cards" if n != 1 else "1 card"
+
+
+def _notes_label(n: int) -> str:
+    return f"{n} notes" if n != 1 else "1 note"
+
+
+def _note_ids(col, cids) -> list[NoteId]:
+    """The notes behind *cids*, each once."""
+    meta = get_cards_metadata(col, [int(c) for c in cids])
+    return sorted(NoteId(n) for n in {m["nid"] for m in meta.values()})
 
 
 def apply_scheduling_action(parent, col, action: str, cids) -> bool:
@@ -102,16 +113,10 @@ def apply_scheduling_action(parent, col, action: str, cids) -> bool:
 
 def prompt_tag_action(parent, col, action: str, cids) -> bool:
     """Prompt for and start an add/remove tag op on the note(s) behind *cids*."""
-    from anki.notes import NoteId
-
-    card_ids = [int(c) for c in cids]
-    note_ids = [
-        NoteId(n)
-        for n in {m["nid"] for m in get_cards_metadata(col, card_ids).values()}
-    ]
+    note_ids = _note_ids(col, cids)
     if not note_ids:
         return False
-    n_label = f"{len(note_ids)} notes" if len(note_ids) != 1 else "1 note"
+    n_label = _notes_label(len(note_ids))
     if action == "add_tag":
         tag, ok = QInputDialog.getText(
             parent, "Add Tag", "Tag(s) to add (space-separated):"
@@ -124,7 +129,7 @@ def prompt_tag_action(parent, col, action: str, cids) -> bool:
             f"Tagged {n_label}",
         )
     else:
-        current = set(get_tags_for_cards(col, card_ids))
+        current = set(get_tags_for_cards(col, [int(c) for c in cids]))
         if not current:
             QMessageBox.information(parent, "Remove Tag", "There are no tags to remove.")
             return False
@@ -222,13 +227,7 @@ def prompt_find_replace(parent, col, cids) -> bool:
 
     Returns True when an op was started (False = cancelled/empty prompt).
     """
-    from anki.notes import NoteId
-
-    card_ids = [int(c) for c in cids]
-    note_ids = sorted(
-        NoteId(n)
-        for n in {m["nid"] for m in get_cards_metadata(col, card_ids).values()}
-    )
+    note_ids = _note_ids(col, cids)
     if not note_ids:
         return False
     spec = _get_find_replace_spec(parent, col, note_ids)
@@ -262,14 +261,9 @@ def open_change_notetype(parent, col, cids) -> None:
     a mixed selection) and runs its own op, so the page refresh arrives via
     the normal pipeline (changes.notetype → full re-render).
     """
-    from anki.notes import NoteId
     from aqt.changenotetype import change_notetype_dialog
 
-    card_ids = [int(c) for c in cids]
-    note_ids = sorted(
-        NoteId(n)
-        for n in {m["nid"] for m in get_cards_metadata(col, card_ids).values()}
-    )
+    note_ids = _note_ids(col, cids)
     if not note_ids:
         return
     change_notetype_dialog(parent=parent, note_ids=note_ids)
