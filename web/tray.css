@@ -365,7 +365,7 @@ body.overlay-open { overflow: hidden; padding-right: var(--scrollbar-w, 0px); }
 
 /* ── Deck sections ── */
 .deck-header {
-    display: flex; align-items: center; gap: 8px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
     padding: 8px 12px;
     background: color-mix(in srgb, CanvasText 4%, Canvas);
     border-bottom: 1px solid color-mix(in srgb, CanvasText 10%, Canvas);
@@ -399,10 +399,17 @@ body.dragging-card .card-frame:hover {
     color: GrayText;
 }
 .collapse-arrow.collapsed { transform: rotate(-90deg); }
-.deck-name { flex: 1; min-width: 0; }
+/* The name takes the room the count and buttons leave. Once that would be
+   less than its flex-basis, the header wraps and they go on a line below. */
+.deck-name { flex: 1 1 120px; min-width: 0; }
 .deck-path { color: GrayText; font-size: 0.85em; }
 .deck-leaf { font-weight: 600; }
-.deck-info { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+/* On a line of its own it keeps to the right, and on a page narrower than
+   the count and buttons together it wraps them in turn. */
+.deck-info {
+    display: flex; flex-wrap: wrap; justify-content: flex-end;
+    align-items: center; gap: 6px; margin-left: auto;
+}
 .card-count {
     color: GrayText; font-size: 12px; white-space: nowrap;
 }
