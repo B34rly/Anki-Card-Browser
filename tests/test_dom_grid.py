@@ -61,3 +61,41 @@ def test_a_card_spans_no_more_columns_than_the_grid_has(grid_tray):
         long_card = max(units, key=lambda u: u["height"] * u["width"])
         assert long_card["width"] == pytest.approx(long_card["chunkWidth"])
         assert min(u["width"] for u in units) >= min_column
+
+
+@pytest.fixture
+def notes_tray(fake_mw, fake_webview_cls, monkeypatch):
+    """Deck Pairs in notes mode: three notes of two cards each."""
+    col = fake_mw.col
+    for i in range(3):
+        note = col.new_note(col.models.by_name("Basic (and reversed card)"))
+        note["Front"], note["Back"] = f"front {i}", "back"
+        col.add_note(note, col.decks.id("Pairs"))
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.display_mode = "notes"
+    tray.set_deck_tree(deck_node(col, "Pairs"), "Pairs")
+    yield tray
+    tray.cleanup()
+
+
+_CLIPPED_JS = """Array.from(document.querySelectorAll('.card-chunk > *')).filter(function(unit) {
+    return unit.scrollHeight > unit.getBoundingClientRect().height;
+}).length"""
+
+
+def test_showing_and_hiding_a_note_groups_cards_resizes_the_group(notes_tray):
+    with _open_page(notes_tray) as page:
+        notes_tray._web.evals.clear()
+        page.pump_bridge(notes_tray)
+        collapsed = _units(page)[0]["height"]
+
+        page.run_js("document.querySelector('.note-cards-toggle').click(); true")
+        page.pump_bridge(notes_tray)
+        assert page.run_js(
+            "document.querySelectorAll('.note-cards-body.open .card-frame').length"
+        ) == 2
+        assert _units(page)[0]["height"] > collapsed
+        assert page.run_js(_CLIPPED_JS) == 0
+
+        page.run_js("document.querySelector('.note-cards-toggle').click(); true")
+        assert _units(page)[0]["height"] == collapsed
