@@ -119,7 +119,9 @@ initLazy();
    Above SECTION_DEFER_LIMIT cards, Python ships every deck's card container
    empty (.deck-cards.deferred, data-mount). When one nears the viewport we
    request the container that replaces it; the mounted cards are the usual
-   placeholders, so they lazy-fill through the machinery above. */
+   placeholders, so they lazy-fill through the machinery above. Python keeps
+   track of the sections it mounted, and sends a mounted one again when its
+   cards changed in a way that no update of single units covers. */
 var _mountObserver = new IntersectionObserver(function(entries) {
     entries.forEach(function(entry) {
         if (!entry.isIntersecting) return;
@@ -143,13 +145,20 @@ function _requestMount(el) {
     pycmd('mount_section:' + el.getAttribute('data-mount'));
 }
 
+/* The container of deck *did*'s own cards, mounted or not; null for a deck
+   without a section on this page. */
+function sectionCards(did) {
+    var sec = document.querySelector('[data-deck-id="' + did + '"]');
+    return sec ? sec.querySelector(':scope > .deck-body > .deck-cards') : null;
+}
+
 function mountSection(did, html) {
-    var deferred = document.querySelector('.deck-cards.deferred[data-mount="' + did + '"]');
-    if (!deferred) return;
+    var old = sectionCards(did);
+    if (!old) return;
     var tmp = document.createElement('div');
     tmp.innerHTML = html;
     var el = tmp.firstElementChild;
-    deferred.replaceWith(el);
+    old.replaceWith(el);
     adoptUnitLists(el);
     el.querySelectorAll('.card-chunk').forEach(relayoutChunk);
     highlightMatches(el);

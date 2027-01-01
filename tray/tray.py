@@ -26,6 +26,8 @@ State contract (owned here, used by both mixins):
     _tree_root/_tree_name   the rendered DeckTreeNode + display name
     _scroll_anchor    (deck id, px depth) restored after full renders
     _eager            last full render's search-mode decision
+    _deferred         last full render left section bodies to mount on approach
+    _mounted          deck ids whose own cards a deferred page holds
     _edit_mode        view/edit toggle
     _open_detail      ("card"|"note", unit id) while the overlay shows one
     _table_view       flat triage table instead of the grid
@@ -126,6 +128,7 @@ class CardTray(
         self._edit_mode: bool = False
         self._density: str = "comfortable"
         self._deferred: bool = False
+        self._mounted: set[int] = set()
         self._table_view: bool = False
         self._collapsed_decks: set[int] = set()
         self._open_detail: tuple[str, int] | None = None
@@ -262,13 +265,12 @@ class CardTray(
         if not self.isVisible():
             self._needs_refresh_on_show = True
             return
-        if self._deferred or self._table_view:
-            # Deferred trees keep most section bodies unmounted, and table
-            # rows aren't card frames — either way the DOM a targeted patch
-            # would address may not exist. A full render is cheap in both
-            # modes (empty bodies / metadata-only rows), so just converge —
-            # but still keep the overlay and the filter dropdowns in step,
-            # exactly as the targeted path does below.
+        if self._table_view:
+            # Table rows aren't card frames, so the DOM a targeted patch
+            # would address does not exist. A full render is cheap here
+            # (metadata-only rows), so just converge, but still keep the
+            # overlay and the filter dropdowns in step, exactly as the
+            # targeted path does below.
             od = self._open_detail  # the full render clears this
             self.refresh_tree()
             if od is not None:

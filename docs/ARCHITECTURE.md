@@ -432,8 +432,8 @@ HTML construction lives in `builder.py`/`details.py`; collection mutations in
 `actions.py`; external-change snapshots in `sync.py`. State contract (owned
 here, used by every mixin): `_web` (`TrayWebView`), `_builder` (`PageBuilder`),
 `_filters` (`FilterState`), `_tracker` (`ChangeTracker`), `_collapsed_decks`,
-`_tree_root`/`_tree_name`, `_scroll_anchor`, `_eager`, `_edit_mode`,
-`_open_detail`, `_table_view`, `_density`.
+`_tree_root`/`_tree_name`, `_scroll_anchor`, `_eager`, `_deferred`, `_mounted`,
+`_edit_mode`, `_open_detail`, `_table_view`, `_density`.
 - **`_on_bridge_cmd(cmd)`**: dispatches `pycmd` messages via the `_BRIDGE` table,
   whose entries point at handlers on `CardTray` and its mixins; per-card/flag
   actions not in the table (any `CARD_ACTIONS` name, or `flag_N`) are matched
@@ -509,7 +509,9 @@ bridge commands; the page update comes from the refresh pipeline.
   when the section is small enough (≤ `EAGER_RENDER_LIMIT`) even on an
   otherwise-lazy page, so a targeted rebuild can't collapse already-loaded
   cards into placeholders and throw the viewport; falls back to a full render
-  if the section is now entirely filtered out.
+  if the section is now entirely filtered out. On a deferred page it sends
+  only the deck's own cards again, and only for a mounted section (see
+  *Deferred sections*).
 - **Header counts and title**: `_refresh_header_counts`, `_refresh_all_header_counts`,
   `_update_title` fetch metadata once per call and thread it through every
   affected header.
@@ -517,6 +519,10 @@ bridge commands; the page update comes from the refresh pipeline.
   and `deck_tags()`: the rendered tree's tags, read when called. No render
   reads them (on a large deck that costs as much as the rest of the render);
   renders and note ops only emit `tags_changed`.
+- **Deferred sections**: `_on_mount_section` answers the page's request for a
+  section's cards; `_mount_section(col, deck_id)` builds and sends them and
+  records the deck in `_mounted`; `_has_cards_of(deck_id)` says whether the
+  page holds the units of a deck's own cards (see *Deferred sections*).
 - **Lazy-load / preview serving**: `_on_lazy_load`, `_on_lazy_load_note_cards`,
   `_on_preview_card`, `scroll_to_deck`. `reveal_card(cid)` sends the page to
   the unit a card is in (`revealUnit`, see *Going to a card*); `holds_card` /
@@ -812,8 +818,8 @@ one script (see `assets.py` above):
   `data-lazy` keys and requests renders via `pycmd('lazy_load:…')`; a bridge-race
   retry and a periodic rescue sweep keep placeholders from sticking; `fillCards` /
   `fillNoteCards` inject the results. A third observer requests deferred sections
-  on approach; `mountSection` swaps the container Python answers with in for the
-  empty one.
+  on approach; `mountSection` swaps the container Python sends in for the one
+  the section has (`sectionCards`): the empty one, or cards sent before.
 - **`42_card_sheets.js`** — `setCardSheets` adds or replaces a notetype's
   `<style>` in `#card-sheets`, keeping notetype-id order; `scopedSheetText`
   rebuilds the notetype's CSS so that it applies inside that notetype's card
@@ -924,6 +930,30 @@ The browser keeps itself in sync without full page reloads wherever possible.
        never read as part of a refresh).
     The whole handler is wrapped so any targeted-refresh edge case converges to a
     full (scroll-preserving) re-render instead of leaving a stale view.
+- **Deferred sections.** Above `SECTION_DEFER_LIMIT` visible cards a render
+  ships every section's own cards as an empty container, and the page asks for
+  them as the section nears the viewport (`mount_section` → `_mount_section` →
+  `mountSection`). The root deck's own cards are not a section: they are all
+  on the page from the start, as placeholders. Ops go through the same
+  pipeline as on any other page. What differs is that a deck's units may not
+  be on the page, and Python knows which are: `_mounted` holds the decks
+  whose cards it has sent since the render (the root's included), and
+  `_has_cards_of(deck_id)` is the question every step asks:
+  - a changed card of a mounted deck is replaced in place; one of an
+    unmounted deck is not built at all, since its section is built from the
+    collection when it mounts. Header counts and the title are updated
+    either way;
+  - a unit moves as a node (`moveUnit`) only between two mounted decks. Moved
+    into an unmounted deck it is removed from the page; moved out of one it
+    has no node, so the target is treated like a section that gained a card;
+  - a section that gained a card is not rebuilt (`replaceSection` would bring
+    every subsection along with its cards mounted): `refresh_section` sends
+    the deck's own cards again if they are mounted, and nothing otherwise;
+  - under active filters a changed note renders the page again, as it does
+    for the root deck's own cards on any page.
+
+  Table view is the one mode whose ops are answered with a full render: its
+  rows are not card frames, and it is built from metadata alone.
 - **Sync** (`sync_did_finish`) → full refresh. Synced changes carry their original
   remote mod times, so the watermark can't see them.
 - **Embedded mode** additionally re-hides Anki's content on
@@ -1024,7 +1054,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `set_collapsed` | `deck_id:0/1` | Records a section's explicit collapse state and persists it to the collection config |
 | `sort` | sort_key | A table column header was clicked → emits `sort_requested` → viewer sets the sort (or flips direction) |
 | `reveal_card` | cid | The page mounted the deferred section a reveal was waiting for → `reveal_card` again, now that the card's unit is known |
-| `mount_section` | deck_id | Deferred-mode: serve one section's cards container on approach → `mountSection()` swaps it in for the empty one |
+| `mount_section` | deck_id | Deferred-mode: serve one section's cards container on approach → `mountSection()` swaps it in for the empty one. Python sends the same call unasked when a mounted section's cards have to be built again |
 | `lazy_load` | cids | Renders cards/groups and injects via `fillCards()` |
 | `lazy_load_note_cards` | cids | Renders a note group's individual cards |
 | `preview_card` | cid | Renders a card's answer into the overlay preview |
@@ -1442,7 +1472,10 @@ apps) are additionally refused by the page's own dragover/drop handlers
   `tray/refresh.py`), which replaces just the affected element(s), preserving
   scroll and avoiding full-page flashes; only filtered views, bulk-sized
   changes, or changes touching the tree root or a rendered group fall back to
-  a full render.
+  a full render. This holds at any deck size, deferred sections included (see
+  *Refresh Strategy*). What an op still costs in proportion to the tree is
+  Python's side: the membership diff, the header counts and the toolbar's
+  flag and notetype lists each read the whole tree.
 
 ## Testing
 

@@ -99,14 +99,18 @@ class RefreshMixin:
         if self._tree_root is None or not cids:
             return
 
-        affected_decks = set(get_card_decks(col, list(cids)).values())
+        decks = get_card_decks(col, list(cids))
+        affected_decks = set(decks.values())
 
         if self._filters.active:
             # A filtered card may now be included/excluded; rebuild each
             # affected deck section once.
             for deck_id in affected_decks:
-                if deck_id == self._tree_root.deck_id:
-                    # Cards in the root deck's own area need a full re-render
+                if deck_id == self._tree_root.deck_id or self._deferred:
+                    # Cards in the root deck's own area need a full
+                    # re-render. So does a deferred page: a section that
+                    # lost its last match has to go, and there only the
+                    # section's cards are sent again, not the section.
                     self._render_deck_tree(emit_tags=False)
                     return
                 self.refresh_section(deck_id)
@@ -115,16 +119,18 @@ class RefreshMixin:
 
         # No filters: replace each group this note renders as (a note's cards
         # can span deck sections, producing several groups and/or standalone
-        # cards), then any card not covered by a replaced group.
-        note_cids = set(cids)
+        # cards), then any card not covered by a replaced group. Cards of a
+        # section that is not mounted have no unit: they are drawn from the
+        # collection when it mounts.
+        on_page = {c for c in cids if self._has_cards_of(decks.get(c))}
         covered: set[int] = set()
         for group_map in (self._builder.io_groups, self._builder.note_groups):
             for lead, members in group_map.items():
-                if note_cids.intersection(members):
+                if on_page.intersection(members):
                     self._replace_unit(col, lead)
                     covered.update(members)
         for cid in cids:
-            if cid not in covered:
+            if cid in on_page and cid not in covered:
                 self._replace_unit(col, cid)
 
         for deck_id in affected_decks:
@@ -240,10 +246,25 @@ class RefreshMixin:
         if self._tree_root.deck_id in sections | {t for _, _, t in move_units}:
             return full()
 
+        # A unit relocates only between decks whose cards the page has. One
+        # that leaves an unmounted section has no node: its target is
+        # rebuilt like a section that gained a card. One that enters an
+        # unmounted section goes off the page, to be drawn with that
+        # section's cards when they mount.
+        relocated = []
+        for kind, lead, target in move_units:
+            if not self._has_cards_of(previous[lead]):
+                sections.add(target)
+            elif self._has_cards_of(target):
+                relocated.append((kind, lead, target))
+            else:
+                fn = "removeGroup" if kind == "group" else "removeCard"
+                self._web.eval(f"{fn}({lead})")
+
         # Moves first: a section rebuild renders from the live collection,
         # so rebuilding a move's source/target afterwards can only agree
         # with (or supersede) the relocation — never duplicate it.
-        self._apply_unit_moves(col, move_units)
+        self._apply_unit_moves(col, relocated)
         for did in sections:
             self.refresh_section(did)
 
