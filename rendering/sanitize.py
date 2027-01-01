@@ -95,11 +95,18 @@ class _Scrubber(HTMLParser):
         if self._dropping:
             return
         if self._in_style:
-            # CSS is raw text and cannot be entity-escaped. Break any "</"
-            # so the page cannot end the element earlier than this parser did.
-            self.out.append(data.replace("</", "< /"))
+            self.out.append(sanitize_card_css(data))
         else:
             self.out.append(_escape(data, quote=False))
+
+
+def sanitize_card_css(css: str) -> str:
+    """Make stylesheet text safe to write inside a ``<style>`` element.
+
+    CSS is raw text and cannot be entity-escaped. With every "</" broken, the
+    page cannot end the element earlier than the writer meant it to.
+    """
+    return css.replace("</", "< /")
 
 
 def sanitize_card_html(html: str) -> str:
