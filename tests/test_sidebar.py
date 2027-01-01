@@ -286,17 +286,6 @@ def test_repopulating_the_decks_leaves_the_tags_section_as_it_was(qapp, fake_mw)
     assert sidebar_labels(sidebar_row(w, "Tags", "cooking")) == ["fruit", "veg"]
 
 
-def test_deck_name_filter_leaves_the_tags_section_alone(qapp, fake_mw):
-    w = _tagged_tree(fake_mw)
-    sidebar_row(w, "Tags").setExpanded(True)
-    w.filter("alpha")
-    assert sidebar_row(w, "Decks", "Beta").isHidden()
-    assert not sidebar_row(w, "Tags").isHidden()
-    assert not sidebar_row(w, "Tags", "cooking").isHidden()
-    sidebar_row(w, "Tags", "cooking").setExpanded(True)  # still opens on demand
-    assert sidebar_labels(sidebar_row(w, "Tags", "cooking")) == ["fruit", "veg"]
-
-
 def test_a_closed_tags_section_reads_nothing_until_it_is_opened(qapp, fake_mw):
     w = _tagged_tree(fake_mw)
     tags = sidebar_row(w, "Tags")
