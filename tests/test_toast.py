@@ -2,7 +2,7 @@
 looked foreign floating over the styled grid)."""
 from __future__ import annotations
 
-from webview_harness import DomPage
+from webview_harness import DomPage, spin
 
 
 def test_action_success_shows_toast(tray, fake_mw):
@@ -32,5 +32,24 @@ def test_dom_toast_appears_with_message(qapp, tray, fake_mw):
         assert page.run_js(
             "document.getElementById('toast').textContent"
         ) == "2 cards suspended"
+    finally:
+        page.close()
+
+
+def test_dom_toast_sits_above_an_open_selection_bar(qapp, tray, fake_mw):
+    """Regression: the toast had a fixed place, so a selection bar wrapped
+    onto several rows was partly covered by it."""
+    page = DomPage(tray._web.page_html, connected=True, width=640, height=600)
+    try:
+        page.wait_loaded()
+        page.run_js("setEditMode(true); true")
+        page.run_js("toggleSelect(_detailUnits()[0]); true")
+        page.run_js('showToast("Marked 1 note"); true')
+        spin(400)  # both slide in
+        toast_bottom, bar_top = page.run_js(
+            "[document.getElementById('toast').getBoundingClientRect().bottom,"
+            " document.getElementById('selection-bar').getBoundingClientRect().top]"
+        )
+        assert toast_bottom <= bar_top
     finally:
         page.close()

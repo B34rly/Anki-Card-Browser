@@ -715,6 +715,10 @@ body.view-mode .root-header {
     transition: transform 0.2s ease, opacity 0.2s ease;
 }
 #toast.visible { transform: translate(-50%, 0); opacity: 1; }
+/* Above the selection bar while that is open, by the gap the bar keeps to the
+   window's edge: --selection-bar-space is the bar's height plus that gap twice
+   (updateSelectionBar, 70_select.js). */
+body.selection-open #toast { bottom: var(--selection-bar-space); }
 
 /* ── Multiselect ── */
 .card-frame.selected, .note-group.selected {
