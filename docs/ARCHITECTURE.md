@@ -393,6 +393,8 @@ drag-drop; nothing here touches the webview.
   nid → [cids] for every affected note (tags show on every card of a note).
 - `toggle_mark` — adds Anki's `marked` tag to the notes behind the cards, or
   removes it when every one of them has it already.
+- `open_create_copy` — hands the note behind a card to Anki's Add dialog
+  (`set_note`), for the deck the card is in.
 - `prompt_change_deck`, `resolve_normal_deck` (refuses filtered/dyn decks as move
   targets), `move_cards`, `confirm_delete`.
 
@@ -742,6 +744,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `toggle_mark` | cids | Mark the note(s) with Anki's `marked` tag, or unmark them when all are marked; refreshes each note |
 | `change_deck` | cids | Prompt for a deck and move the card(s); re-renders the tree |
 | `change_notetype` | cids | Opens Anki's Change Notetype dialog for the card(s)' notes |
+| `create_copy` | cids | Opens Anki's Add dialog filled in from the first card's note (fields, tags, notetype) for that card's deck; nothing is added until its Add |
 | `delete_card` | cids | Deletes card(s)/note (after confirmation) and removes from the DOM |
 
 ## Filtering, Sorting & Search
