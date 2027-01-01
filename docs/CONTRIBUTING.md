@@ -138,6 +138,28 @@ Responsibilities*.
 4. Add color variables in `get_state_colors()` (`tray/theme.py`), and a badge
    icon in `rendering/state_badge.py` if the state needs its own.
 
+### Measuring load performance
+
+`tests/load_benchmark.py` opens the largest deck of a collection in the
+offscreen web engine, with the real tray code, and prints what each step of
+loading and scrolling costs:
+
+```
+python tests/load_benchmark.py                      # a generated 35,000-card deck
+python tests/load_benchmark.py --cards 2000         # a smaller one
+python tests/load_benchmark.py path/to/collection.anki2 --json after.json
+```
+
+A collection given by path is copied and only the copy is opened; close Anki
+first so that the copy is complete. `--json` also saves the numbers, for
+comparing before and after a change; do that on one machine with nothing else
+running. At full size a run can take 15 minutes or more, because every batch of
+filled cards blocks the page for minutes. The generated deck comes from
+`tests/synthetic_deck.py`, which tests can import too.
+
+The full-size run is not part of the test suite. `tests/test_load_benchmark.py`
+checks the generator and the script on a few dozen cards.
+
 ## Conventions
 
 - **No external dependencies** — only Anki / aqt / PyQt.
