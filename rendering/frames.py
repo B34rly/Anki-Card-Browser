@@ -18,8 +18,8 @@ from anki.consts import (
 )
 
 from .sanitize import sanitize_card_html
+from .state_badge import build_state_badge
 from ..core.card_state import (
-    build_state_badge,
     card_countdown_from_meta,
     card_state_from_meta,
 )

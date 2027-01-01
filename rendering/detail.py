@@ -5,8 +5,8 @@ from __future__ import annotations
 import time
 from html import escape as _esc
 
-from ..core.card_state import build_state_badge
 from .frames import build_flag_indicator, build_flag_row, build_tag_strip, icon
+from .state_badge import build_state_badge
 
 # revlog.type / ease button labels (Anki's fixed encodings).
 _REVLOG_KINDS = {0: "Learn", 1: "Review", 2: "Relearn", 3: "Filtered",

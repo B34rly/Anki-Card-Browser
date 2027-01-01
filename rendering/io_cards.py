@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from ..core.card_state import build_state_badge
 from .frames import (
     build_card_menu,
     build_flag_indicator,
@@ -10,6 +9,7 @@ from .frames import (
     frame_classes,
     icon,
 )
+from .state_badge import build_state_badge
 
 
 def build_svg_mask(mask: dict, suspended: bool = False) -> str:

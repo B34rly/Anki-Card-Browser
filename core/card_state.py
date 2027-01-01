@@ -1,14 +1,15 @@
-"""Card state classification, countdown formatting, filtering, sorting, and theme color helpers.
+"""Card state classification, countdown formatting, and bulk filter/sort.
 
-Determines the visual state of a card (new, learn, review-due, etc.)
-based on its queue/type/due metadata, and provides the corresponding
-badge HTML, CSS color variables, and bulk filter/sort operations.
+Determines the state of a card (new, learn, review-due, etc.) from its
+queue/type/due metadata, formats its countdown, and filters and sorts card
+ids by state, metadata and advanced criteria. Plain data only: the badge
+HTML lives in rendering/state_badge.py and the theme colours in
+tray/theme.py.
 """
 from __future__ import annotations
 
 import time
 from collections.abc import Sequence
-from html import escape as _esc
 
 from anki.consts import (
     CARD_TYPE_NEW,
@@ -32,27 +33,6 @@ FILTER_CHIP_STATES: dict[str, list[str]] = {
     "upcoming": ["review-soon", "review-mid", "review-later"],
     "suspended": [],  # special: matches queue == QUEUE_TYPE_SUSPENDED
     "buried": [],     # special: matches the two buried queues
-}
-
-# ── SVG icons for the state badge ──
-
-STATE_ICONS = {
-    "new": (
-        '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">'
-        '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 '
-        '3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>'
-    ),
-    "learn": (
-        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" '
-        'stroke="currentColor" stroke-width="2.5" stroke-linecap="round" '
-        'stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>'
-    ),
-    "review": (
-        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" '
-        'stroke="currentColor" stroke-width="2.5" stroke-linecap="round" '
-        'stroke-linejoin="round"><circle cx="12" cy="12" r="10"/>'
-        '<path d="M12 6v6l4 2"/></svg>'
-    ),
 }
 
 STATE_PRIORITY = {
@@ -140,49 +120,6 @@ def _fmt_days(days: int) -> str:
         return f"{mo} mo"
     yr = days // 365
     return f"{yr} yr"
-
-
-def build_state_badge(state: str, countdown: str) -> str:
-    """Build the HTML for the state badge shown in the card corner."""
-    if not state:
-        return ""
-    # Review sub-states all share the 'review' icon
-    icon_key = "review" if state.startswith("review") else state
-    icon = STATE_ICONS.get(icon_key, "")
-    text = f'<span class="card-state-text">{_esc(countdown)}</span>' if countdown else ""
-    return f'<span class="card-state-badge"><span class="card-state-icon">{icon}</span>{text}</span>'
-
-
-def get_state_colors() -> dict[str, str]:
-    """Return a dict of CSS variable values for state colors, including bg variants."""
-    try:
-        from aqt import colors as c
-        from aqt.theme import theme_manager as tm
-        new_hex = tm.var(c.STATE_NEW)
-        learn_hex = tm.var(c.STATE_LEARN)
-        review_hex = tm.var(c.STATE_REVIEW)
-    except Exception:
-        new_hex, learn_hex, review_hex = "#3b82f6", "#dc2626", "#16a34a"
-
-    def _hex_to_rgba(h: str, alpha: float) -> str:
-        h = h.lstrip("#")
-        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-        return f"rgba({r},{g},{b},{alpha})"
-
-    return {
-        "--state-new-color": new_hex,
-        "--state-learn-color": learn_hex,
-        "--state-review-color": review_hex,
-        "--state-review-70": _hex_to_rgba(review_hex, 0.70),
-        "--state-review-50": _hex_to_rgba(review_hex, 0.50),
-        "--state-review-30": _hex_to_rgba(review_hex, 0.30),
-        "--state-new-bg": _hex_to_rgba(new_hex, 0.12),
-        "--state-learn-bg": _hex_to_rgba(learn_hex, 0.12),
-        "--state-review-bg": _hex_to_rgba(review_hex, 0.12),
-        "--state-review-soon-bg": _hex_to_rgba(review_hex, 0.08),
-        "--state-review-mid-bg": _hex_to_rgba(review_hex, 0.06),
-        "--state-review-later-bg": _hex_to_rgba(review_hex, 0.04),
-    }
 
 
 # ── Bulk filtering by state ──
