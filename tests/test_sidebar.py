@@ -785,6 +785,22 @@ def test_dragging_a_deck_onto_another_makes_it_a_subdeck_of_it(qapp, fake_mw):
     assert col.decks.name(beta_did) == "Parent::Beta"
 
 
+def test_the_deck_moved_is_the_one_the_drag_started_on(qapp, fake_mw):
+    """The highlight follows the tray's scrolling, which can still be settling
+    while a drag is under way; it must not change which deck is moved."""
+    col = fake_mw.col
+    beta_did = col.decks.id_for_name("Parent::Beta")
+    deep_did = col.decks.id("Parent::Alpha::Deep")
+    w = _edit_tree(fake_mw, tagged=False)
+
+    assert _drag_row(
+        w, sidebar_row(w, "Decks", "Beta"), sidebar_row(w, "Decks", "Alpha"),
+        during=lambda: w.highlight_deck(deep_did),
+    )
+    assert col.decks.name(beta_did) == "Parent::Alpha::Beta"
+    assert col.decks.name(deep_did) == "Parent::Alpha::Deep"
+
+
 def test_dragging_a_deck_onto_the_decks_row_puts_it_under_the_deck_on_show(
     qapp, fake_mw
 ):
@@ -799,6 +815,7 @@ def test_dragging_a_deck_onto_the_decks_row_puts_it_under_the_deck_on_show(
 def test_a_deck_is_not_offered_a_drop_where_moving_it_makes_no_sense(qapp, fake_mw):
     col = fake_mw.col
     deep_did = col.decks.id("Parent::Alpha::Deep")
+    col.decks.new_filtered("Parent::Cram")
     w = _edit_tree(fake_mw)
     sidebar_row(w, "Tags").setExpanded(True)
     alpha = sidebar_row(w, "Decks", "Alpha")
@@ -810,6 +827,8 @@ def test_a_deck_is_not_offered_a_drop_where_moving_it_makes_no_sense(qapp, fake_
     assert not _drag_row(w, alpha, sidebar_row(w, "Decks"))  # already there
     assert not _drag_row(w, alpha, sidebar_row(w, "Tags", "baking"))
     assert not _drag_row(w, sidebar_row(w, "Tags", "baking"), alpha)
+    # Anki refuses to put a deck under a filtered deck.
+    assert not _drag_row(w, alpha, sidebar_row(w, "Decks", "Cram"))
     assert col.decks.name(deep_did) == "Parent::Alpha::Deep"
     assert _tags_of(col, "banana bread") == ["baking"]
 

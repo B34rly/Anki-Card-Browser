@@ -39,6 +39,8 @@ class DeckSection:
         # The deck whose subdecks are listed: what the "Decks" row stands for
         # as a place to drop a deck. 0 is the whole collection.
         self._shown_deck_id = 0
+        # Filtered decks among the rows: Anki gives those no subdecks.
+        self._filtered_decks: set[int] = set()
         self._collapsed: set[int] = set()
         # True while a name filter is active — its match-expansion is a view
         # aid, not a state change (mirrors the tray's force-expand on search).
@@ -63,6 +65,7 @@ class DeckSection:
         self._tree.blockSignals(True)
         try:
             self._root.takeChildren()
+            self._filtered_decks.clear()
             self._add_children(root_node, parent_path, self._root)
             self._apply_saved_expansion(self._root)
         finally:
@@ -155,6 +158,8 @@ class DeckSection:
             item = QTreeWidgetItem(parent_item, [child.name])
             item.setData(0, _DECK_ID_ROLE, child.deck_id)
             item.setData(0, _FULL_NAME_ROLE, full_name)
+            if child.filtered:
+                self._filtered_decks.add(int(child.deck_id))
             self._add_children(child, full_name, item)
 
     # ── Context menu ──
@@ -198,11 +203,14 @@ class DeckSection:
 
     def can_drop(self, source: QTreeWidgetItem, target: QTreeWidgetItem | None) -> bool:
         """True when *source* is a deck row that may be moved under *target*:
-        another deck row, or the "Decks" row for the deck on show itself."""
+        another deck row that is no filtered deck, or the "Decks" row for the
+        deck on show itself."""
         if self.deck_id(source) is None or target is None:
             return False
-        if target is not self._root and self.deck_id(target) is None:
-            return False
+        if target is not self._root:
+            onto = self.deck_id(target)
+            if onto is None or onto in self._filtered_decks:
+                return False
         if source.parent() is target:
             return False  # already there
         ancestor = target

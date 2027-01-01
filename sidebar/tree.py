@@ -54,13 +54,23 @@ class _DropTreeWidget(QTreeWidget):
     def __init__(self, owner: "SidebarTree"):
         super().__init__()
         self._owner = owner
+        self._drag_source: QTreeWidgetItem | None = None
         self.setAcceptDrops(True)
+
+    def startDrag(self, supported_actions):
+        # Remembered for the length of the drag: the current row can change
+        # while it is under way (the deck highlight follows the tray).
+        self._drag_source = next(iter(self.selectedItems()), None)
+        try:
+            super().startDrag(supported_actions)
+        finally:
+            self._drag_source = None
 
     def _dragged_row(self, evt) -> QTreeWidgetItem | None:
         """The row of this tree being dragged, or None for any other drag."""
         if not self._owner.edit_mode or evt.source() is not self:
             return None
-        return self.currentItem()
+        return self._drag_source
 
     def _drag_cids(self, evt) -> str | None:
         """The dragged cid list, or None when this drop must be refused."""
@@ -84,7 +94,7 @@ class _DropTreeWidget(QTreeWidget):
         item = self.itemAt(evt.position().toPoint())
         row = self._dragged_row(evt)
         if row is not None:
-            # The current row is the one being dragged, so the row under the
+            # The dragged row is the selected one, so the row under the
             # cursor is not made current here as it is for a card drag.
             if self._owner.row_drop_section(row, item) is not None:
                 evt.acceptProposedAction()
