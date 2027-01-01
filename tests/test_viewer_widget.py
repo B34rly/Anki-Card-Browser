@@ -287,6 +287,33 @@ def _sidebar_rows_on_show(widget) -> list[str]:
     return shown
 
 
+def test_the_sidebar_box_says_what_it_is_for_in_the_room_it_has(widget):
+    """At the panel's default width the box is narrow: its placeholder must
+    fit, and the full wording is in the tooltip and the accessible name."""
+    from aqt.qt import QApplication, QStyle, QStyleOptionFrame, QToolButton
+
+    widget.resize(1100, 640)  # the window's default split: 260 for the panel
+    widget.show()
+    QApplication.processEvents()
+    box = widget._search
+    assert widget._splitter.sizes()[0] == 260
+
+    option = QStyleOptionFrame()
+    box.initStyleOption(option)
+    contents = box.style().subElementRect(
+        QStyle.SubElement.SE_LineEditContents, option, box
+    )
+    # The text starts Qt's 2 px inside the contents and ends where the clear
+    # button begins (room is kept for it also while it is hidden).
+    clear_button = box.findChild(QToolButton)
+    room = clear_button.geometry().left() - (contents.left() + 2)
+    placeholder = box.placeholderText()
+    assert placeholder.startswith("Filter")
+    assert box.fontMetrics().horizontalAdvance(placeholder) <= room
+    assert box.accessibleName() == "Filter the sidebar"
+    assert "sidebar rows whose name contains" in box.toolTip()
+
+
 def test_text_typed_in_the_sidebar_box_filters_the_whole_tree_once_typing_pauses(
     widget, fake_mw
 ):
@@ -294,7 +321,6 @@ def test_text_typed_in_the_sidebar_box_filters_the_whole_tree_once_typing_pauses
     from PyQt6.QtTest import QTest
 
     box = widget._search
-    assert box.placeholderText() == "Filter the sidebar…"
     unfiltered = _sidebar_rows_on_show(widget)
 
     QTest.keyClicks(box, "bak")
