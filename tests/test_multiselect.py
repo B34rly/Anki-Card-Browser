@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from conftest import addon_module, deck_node
-from webview_harness import DomPage
+from webview_harness import DomPage, spin
 
 QUEUE_SUSPENDED = -1
 
@@ -95,6 +95,30 @@ def test_dom_select_all_and_body_padding_class(qapp, tray, fake_mw):
         assert page.run_js("document.body.classList.contains('selection-open')")
         page.run_js("clearSelection(); true")
         assert not page.run_js("document.body.classList.contains('selection-open')")
+    finally:
+        page.close()
+
+
+def test_dom_selection_bar_fits_a_narrow_window(qapp, tray, fake_mw):
+    """Regression: the bar was one unbreakable row, centred, so a window
+    narrower than its buttons cut off both ends: the count and the first
+    buttons on the left, Delete and the close button on the right."""
+    page = DomPage(tray._web.page_html, connected=True, width=640, height=600)
+    try:
+        page.wait_loaded()
+        page.run_js("setEditMode(true); true")
+        page.run_js("toggleSelect(_detailUnits()[0]); true")
+        spin(400)  # the bar slides in
+        left, right, top, width, height, padding = page.run_js(
+            "(function() {"
+            " var r = document.getElementById('selection-bar').getBoundingClientRect();"
+            " return [r.left, r.right, r.top, window.innerWidth, window.innerHeight,"
+            "   parseFloat(getComputedStyle(document.body).paddingBottom)];"
+            "})()"
+        )
+        assert left >= 0 and right <= width
+        # The page keeps as much room under its last row as the bar covers.
+        assert padding >= height - top
     finally:
         page.close()
 
