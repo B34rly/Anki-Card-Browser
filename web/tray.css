@@ -23,6 +23,11 @@ button:focus-visible {
 }
 
 /* ── Scrollbars: quiet, theme-following (stock Chromium is visually loud) ── */
+/* The page keeps the room of its scrollbar while it has none. Card grids are
+   measured for the page's width (50_grid.js): a scrollbar that took width
+   when the cards grew past the window would make every measurement wrong,
+   and measuring them again can make the page short enough to lose it. */
+html { scrollbar-gutter: stable; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {

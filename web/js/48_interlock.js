@@ -35,9 +35,13 @@
    chunk's innerHTML or outerHTML and cannot be removed: a chunk built again
    from markup follows nothing until a pass has compared it.
 
-   The cascade. layoutGrid reports every chunk it is called for with
-   chunkChanged, and a chunk that lost the chunk before it is reported with
-   chunkSeamChanged. The work runs once, in a microtask, after the layout
+   The cascade. A chunk is reported with chunkChanged when the browser packs
+   it anew: by layoutGrid when it measures a unit of the chunk, and by the
+   code that adds, moves or removes a unit, which changes no measurement
+   (placeUnit, _removeUnit). A layout that finds nothing to measure reports
+   nothing: it is not a change, and the chunk keeps its pins. A chunk that
+   lost the chunk before it is reported with chunkSeamChanged. The work runs
+   once, in a microtask, after the layout
    calls of the current task: each reported chunk is compared with the outline
    before it, and as long as a chunk was packed anew the one after it is
    compared too. It stops at the first chunk whose predecessor's outline is
@@ -64,9 +68,12 @@
    and a chunk that is pushed down takes the ones after it along. Pins last
    until the chunk's own next change. The exception is a chunk that has no
    arrangement to keep: a new one, and every chunk when all units are
-   measured anew (chunksRemeasured: another width, density or font). That
-   drops every interlock at once, as a spacer may name a column that no
-   longer exists; the pass after the layout builds them again.
+   measured anew (chunksRemeasured: another page width, density or font).
+   That drops every interlock at once, as a spacer may name a column that no
+   longer exists, and reports every chunk, so the pass of the same task
+   builds them again. 50_grid.js calls it with the layout of such a change.
+   That layout waits when it is the window's width that changes; the
+   interlocks are dropped when the width does (dropInterlocks).
    While a pass changes chunks, the reader's place is held in the window by
    scrolling: the first unit on screen, of the last chunk on screen that has
    one, which an earlier pass left in place. A pass that finds no such unit on
@@ -90,11 +97,9 @@ var _interlockBudget = 50;     /* ms of one pass */
 var _interlockState = new WeakMap();  /* chunk → see _interlockOf */
 var _interlockChanged = new Set();    /* chunks packed anew since the last pass */
 var _interlockWoken = new Set();      /* chunks to compare with their predecessor */
-var _interlockPinned = new Set();     /* units with explicit grid lines */
 var _interlockPlaced = new WeakSet(); /* filled units a pass has left in place */
 var _interlockQueued = false;
 var _interlockHeld = null;            /* the unit held in place during a pass */
-var _interlockWidth = document.documentElement.clientWidth;
 
 var _interlockObserver = new IntersectionObserver(function(entries) {
     entries.forEach(function(entry) {
@@ -254,7 +259,6 @@ function _interlockFollow(chunk) {
         style.setProperty('--pin-column', cell.col + 1);
         style.setProperty('--pin-columns', cell.cols);
         cell.unit.classList.add('interlock-pinned');
-        _interlockPinned.add(cell.unit);
     });
     state.loose = false;
     state.packed = signature;
@@ -409,12 +413,10 @@ function _interlockSpacers(chunk, runs, depth) {
     slot.insertAdjacentHTML('beforebegin', html);
 }
 
-/* Hand the pinned units of *chunk*, or without one of the page, back to the
-   browser's packing. */
+/* Hand the pinned units of *chunk* back to the browser's packing. A pinned
+   unit that is moved arrives in a chunk that is reported as changed. */
 function _interlockUnpin(chunk) {
-    _interlockPinned.forEach(function(unit) {
-        if (chunk && unit.isConnected && unit.parentNode !== chunk) return;
-        _interlockPinned.delete(unit);
+    chunk.querySelectorAll(':scope > .interlock-pinned').forEach(function(unit) {
         unit.classList.remove('interlock-pinned');
         ['--pin-row', '--pin-rows', '--pin-column', '--pin-columns'].forEach(
             function(name) { unit.style.removeProperty(name); });
@@ -451,28 +453,30 @@ function _interlockRelease() {
     if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
 }
 
-/* Every unit of the page is measured anew (another width, density or
-   font): no chunk has an arrangement to keep, and a spacer may name a column
-   that is gone. All chunks follow nothing until the pass after the layout
-   that comes with the change. */
+/* Every unit of the page is measured anew (another page width, density or
+   font), in this task: no chunk has an arrangement to keep. The pass of the
+   task compares every chunk, also one the layout finds nothing to measure
+   in. */
 function chunksRemeasured() {
+    dropInterlocks();
+    document.querySelectorAll('.card-chunk').forEach(function(chunk) {
+        _interlockChanged.add(chunk);
+    });
+    _interlockQueue();
+}
+
+/* All chunks follow nothing, and are packed apart, until chunksRemeasured:
+   the page has another width, and a spacer or a pin may name a column that
+   is gone. */
+function dropInterlocks() {
     document.querySelectorAll('.card-chunk').forEach(function(chunk) {
         var state = _interlockOf(chunk);
         _interlockSpacers(chunk, [], 0);
+        _interlockUnpin(chunk);
         state.packed = '';
         state.taken = [];
         state.depth = 0;
         state.loose = true;
         state.outline = null;
     });
-    _interlockUnpin(null);
 }
-
-/* The grid's own resize handler waits before it lays out; spacers for
-   columns that are gone cannot. */
-window.addEventListener('resize', function() {
-    var width = document.documentElement.clientWidth;
-    if (width === _interlockWidth) return;
-    _interlockWidth = width;
-    chunksRemeasured();
-});

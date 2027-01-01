@@ -854,10 +854,14 @@ one script (see `assets.py` above):
   `focus_search:` so the Qt toolbar focuses the search box.
 - **`48_interlock.js`** — makes a deck's chunks look like one dense grid: each
   chunk starts where the holes of the chunk before it start and is packed
-  around spacers that stand where the earlier cards are. `layoutGrid` reports
-  every chunk it handles (`chunkChanged`), `dropEmptyChunk` the chunk that lost
-  its predecessor (`chunkSeamChanged`), and `remeasureAllGrids` that no
-  arrangement is worth keeping (`chunksRemeasured`). See *Interlock*.
+  around spacers that stand where the earlier cards are. A chunk the browser
+  packs anew is reported with `chunkChanged`: by `layoutGrid` when it measures
+  a unit of the chunk, and by `placeUnit` and `_removeUnit`, which change a
+  chunk's units and no measurement. `dropEmptyChunk` reports the chunk that
+  lost its predecessor (`chunkSeamChanged`), and `50_grid.js` that no
+  arrangement is worth keeping (`chunksRemeasured`, with the layout of every
+  chunk; `dropInterlocks` at once when the window's width changes, ahead of
+  that layout). See *Interlock*.
 - **`50_grid.js`** — variable-width grid layout: measures cards and assigns
   row/column spans so tall content spans extra columns, never more than the
   grid has. Works on one `.card-chunk` at a time. A unit is measured once: it
@@ -1474,10 +1478,15 @@ grid back; its header is the contract, this is the overview.
   would have to go down by more than the height of the window has lost the holes
   it sat in (that chunk was packed anew above them) and is packed anew too. Its place is kept relative to the filled units of the chunk before,
   so a card sitting in a hole stays there while that chunk's end changes.
-  Pins last until the chunk's own next change. When every unit is measured
-  anew (`chunksRemeasured`: width, density, font) all interlocks are dropped
-  and built again by the pass after the layout, as a spacer may name a column
-  that no longer exists. While a pass changes chunks, the reader's place is
+  Pins last until the chunk's own next change: a layout that measures
+  nothing (a window that only changed height) is none. When every unit is
+  measured anew (`chunksRemeasured`: page width, density, font) all
+  interlocks are dropped and every chunk is compared again by the pass after
+  the layout, as a spacer may name a column that no longer exists. For a
+  window's width the layout waits until the width is still, and the
+  interlocks are dropped when the width changes (`dropInterlocks`). A
+  scrollbar that comes or goes changes no width: the page keeps its room
+  (`scrollbar-gutter: stable` in `tray.css`). While a pass changes chunks, the reader's place is
   held by scrolling: the first unit on screen, of the last chunk on screen
   that has one, which an earlier pass left in place. A card filled in the
   same task is never held (the pass may pack it anywhere), and a pass that

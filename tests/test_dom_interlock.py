@@ -35,7 +35,6 @@ CARDS = 4 * CHUNK + 3
 
 # Every chunk within reach of the window at once, so a pass reaches them all.
 _TALL_WINDOW = 2600
-_SCROLLBAR = "<style>html { overflow-y: scroll; }</style>"
 
 
 @pytest.fixture
@@ -58,7 +57,7 @@ def _open(tray, col, html=None, width=1000, height=_TALL_WINDOW):
     """The deck's page. Its own lazy-load requests are never answered: a test
     fills exactly the units it names."""
     page = DomPage(
-        _SCROLLBAR + (html or tray._web.page_html), media_dir=Path(col.media.dir()),
+        html or tray._web.page_html, media_dir=Path(col.media.dir()),
         width=width, height=height,
     )
     try:
@@ -268,7 +267,7 @@ def _build_chunks(page, chunks) -> None:
                 }});
                 return chunk;
             }}));
-            layoutAllGrids();
+            cards.querySelectorAll('.card-chunk').forEach(chunkChanged);
         }})({js_str(chunks)}); true"""
     )
 
@@ -408,6 +407,16 @@ def test_note_group_showing_its_cards_pushes_the_next_chunk_clear(
 # ── What may move ──
 
 
+def _grow(tray, col, page, key, lines: int) -> None:
+    """Replace the card's front by *lines* lines, as an edit would."""
+    nid = col.get_card(int(key)).nid
+    note = col.get_note(nid)
+    note["Front"] = _lines(lines)
+    col.update_note(note)
+    tray.refresh_note(col, nid, note.card_ids())
+    _replay(tray, [page])
+
+
 def test_change_in_the_chunk_before_moves_no_filled_card_against_the_others(
     seam_tray, fake_mw
 ):
@@ -422,12 +431,7 @@ def test_change_in_the_chunk_before_moves_no_filled_card_against_the_others(
         before = _boxes(page)
         assert set(_interleaved(page)) & set(second)
 
-        nid = col.get_card(int(keys[3])).nid
-        note = col.get_note(nid)
-        note["Front"] = _lines(40)
-        col.update_note(note)
-        seam_tray.refresh_note(col, nid, note.card_ids())
-        _replay(seam_tray, [page])
+        _grow(seam_tray, col, page, keys[3], 40)
 
         after = _boxes(page)
         assert after[keys[3]][3] > before[keys[3]][3] + 300
@@ -446,16 +450,6 @@ def test_change_in_the_chunk_before_moves_no_filled_card_against_the_others(
             and a[1] - row < b[1] + b[3] and b[1] < a[1] - row + a[3]
             for a in (after[k] for k in second) for b in first
         )
-
-
-def _grow(tray, col, page, key, lines: int) -> None:
-    """Replace the card's front by *lines* lines, as an edit would."""
-    nid = col.get_card(int(key)).nid
-    note = col.get_note(nid)
-    note["Front"] = _lines(lines)
-    col.update_note(note)
-    tray.refresh_note(col, nid, note.card_ids())
-    _replay(tray, [page])
 
 
 @pytest.mark.parametrize("scale", [1.03, 0.9])
@@ -486,6 +480,25 @@ def test_card_drawn_larger_or_smaller_is_kept_in_the_cells_it_has(
         assert _intersecting(page) == []
 
 
+def test_window_that_only_changes_height_moves_nothing(seam_tray, fake_mw):
+    """The second chunk's cards are pinned after a change in the first. A
+    window made lower changes no chunk's width: the cards stay pinned, and
+    where they are."""
+    col = fake_mw.col
+    keys = _keys(seam_tray)
+    with _open(seam_tray, col) as page:
+        _fill(seam_tray, [page], keys[:2 * CHUNK])
+        _grow(seam_tray, col, page, keys[3], 40)
+        pinned = "document.querySelectorAll('.interlock-pinned').length"
+        assert page.run_js(pinned) == CHUNK
+        before = _boxes(page)
+        page.view.resize(1000, _TALL_WINDOW - 100)
+        spin(400)  # a change of width is acted on after a wait
+        assert page.run_js("innerHeight") == _TALL_WINDOW - 100
+        assert page.run_js(pinned) == CHUNK
+        assert _boxes(page) == before
+
+
 def test_group_that_lost_its_holes_is_packed_anew(seam_tray, fake_mw):
     """The same change in a window so low that the group would have to go
     down by more than its height: it would leave a blank window behind, and
@@ -496,12 +509,7 @@ def test_group_that_lost_its_holes_is_packed_anew(seam_tray, fake_mw):
     with _open(seam_tray, col, height=300) as page:
         _fill(seam_tray, [page], keys[:2 * CHUNK])
         before = _boxes(page)
-        nid = col.get_card(int(keys[3])).nid
-        note = col.get_note(nid)
-        note["Front"] = _lines(40)
-        col.update_note(note)
-        seam_tray.refresh_note(col, nid, note.card_ids())
-        _replay(seam_tray, [page])
+        _grow(seam_tray, col, page, keys[3], 40)
         after = _boxes(page)
         steps = {(after[k][0] - before[k][0], after[k][1] - before[k][1]) for k in second}
         assert len(steps) > 1
@@ -622,6 +630,36 @@ def test_fill_at_the_readers_place_does_not_scroll_the_page(seam_tray, fake_mw):
         assert page.run_js("scrollY") == scrolled
         after = page.run_js(_SHOWN_JS)
         assert {k: after.get(k) for k in shown} == shown
+
+
+# ── A page width that changes ──
+
+
+def test_scrollbar_that_appears_changes_no_width(seam_tray, fake_mw):
+    """No window is resized here. The page is just wide enough for three
+    columns and has no scrollbar until the first chunk is filled. The
+    scrollbar takes no width from the cards: three columns stay, every
+    measurement stays good, and no card lies on another."""
+    keys = _keys(seam_tray)
+    columns = (
+        "Array.from(document.querySelectorAll('.card-chunk')).map(function(c) {"
+        " return getComputedStyle(c).gridTemplateColumns.split(' ').length; })"
+    )
+    scrolls = "document.documentElement.scrollHeight > innerHeight"
+    with _open(seam_tray, fake_mw.col, width=908, height=1700) as page:
+        assert not page.run_js(scrolls)
+        assert page.run_js(columns) == [3] * 5
+        _fill(seam_tray, [page], keys[:CHUNK])
+        spin(400)
+        assert page.run_js(scrolls)
+        assert page.run_js(columns) == [3] * 5
+        assert page.run_js(
+            "Array.from(document.querySelectorAll('.card-chunk > *')).filter(function(u) {"
+            " return u.getAttribute('data-measured-width') !== String(u.parentNode.clientWidth);"
+            " }).map(_selId)"
+        ) == []
+        assert set(_interleaved(page)) & set(keys[CHUNK:2 * CHUNK])
+        assert _intersecting(page) == []
 
 
 # ── Pointer and keyboard across a seam ──

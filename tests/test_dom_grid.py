@@ -148,18 +148,12 @@ def mixed_tray(fake_mw, fake_webview_cls, monkeypatch):
     tray.cleanup()
 
 
-# A scrollbar that appears when a fill makes the page taller narrows every
-# chunk, and all their units are then measured again for that reason alone.
-# With one from the start, a test sees only the cause it is about.
-_SCROLLBAR = "<style>html { overflow-y: scroll; }</style>"
-
-
 @contextmanager
 def _open_mixed(tray, col, **kwargs):
     """The Mixed deck's page. Its own lazy-load requests are never answered:
     a test fills exactly the units it names."""
     page = DomPage(
-        _SCROLLBAR + tray._web.page_html, media_dir=Path(col.media.dir()), **kwargs
+        tray._web.page_html, media_dir=Path(col.media.dir()), **kwargs
     )
     try:
         page.wait_loaded()
