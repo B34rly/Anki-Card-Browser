@@ -29,6 +29,7 @@ from .common import (
     rerender,
     scenario,
     select_one,
+    settled,
     toast,
     undo,
     unit_count,
@@ -189,6 +190,7 @@ def find_and_replace(ctx):
     ctx.check(card(ctx, cid).note().fields[0]
               == original[0].replace(word.group(), _REPLACEMENT),
               "the field is not the original with the one word replaced")
+    yield from settled(ctx)
     ctx.check((yield ctx.js("_selected.size")) == 0,
               "the selection was kept after the replace")
     yield from undo(ctx, "undo to restore the note",
@@ -321,10 +323,10 @@ def find_duplicates(ctx):
         yield from ctx.until_js("document.querySelectorAll('a').length > 0", 60,
                                 "a group of duplicates in the dialog", web=web)
     except AssertionError:
+        field = fields.currentText()
         ctx.shot("no-duplicates")
         yield from _close_window(ctx, window, "the Find Duplicates dialog")
-        raise NotDriven(
-            f"Find Duplicates lists no group for field {fields.currentText()!r}")
+        raise NotDriven(f"Find Duplicates lists no group for field {field!r}")
     ctx.shot("groups")
     origin = yield ctx.js(ORIGIN_JS)
     yield from ctx.click("a", web=web)

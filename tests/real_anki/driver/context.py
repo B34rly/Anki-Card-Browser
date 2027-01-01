@@ -120,19 +120,23 @@ class Context:
         Fails if there is no such element or something else covers it.
         """
         web = web or self.web
-        target = yield self.js(_TARGET_JS % (json.dumps(selector), nth), web)
-        assert target, f"nothing to click: no element matches {selector!r} (#{nth})"
-        assert target["width"] and target["height"], (
-            f"cannot click {selector!r}: it has no size (hidden?)"
-        )
+        surface = web.focusProxy()
+        point = None
+        # The pointer is moved there first and the element looked up again: a
+        # card under the pointer grows a little, which moves its buttons.
+        for _ in range(2):
+            target = yield self.js(_TARGET_JS % (json.dumps(selector), nth), web)
+            assert target, f"nothing to click: no element matches {selector!r} (#{nth})"
+            assert target["width"] and target["height"], (
+                f"cannot click {selector!r}: it has no size (hidden?)"
+            )
+            zoom = web.zoomFactor()
+            point = QPoint(int(target["x"] * zoom), int(target["y"] * zoom))
+            QTest.mouseMove(surface, point)
+            yield Wait(0.25)
         assert not target["coveredBy"], (
             f"cannot click {selector!r}: covered by {target['coveredBy']!r}"
         )
-        zoom = web.zoomFactor()
-        point = QPoint(int(target["x"] * zoom), int(target["y"] * zoom))
-        surface = web.focusProxy()
-        QTest.mouseMove(surface, point)
-        yield Wait(0.05)
         if double:
             QTest.mouseDClick(surface, button, modifiers, point)
         else:

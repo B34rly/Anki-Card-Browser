@@ -89,6 +89,8 @@ def toast_above_selection_bar(ctx):
     view = yield ctx.js(_BAR_JS)
     ctx.shot("toast-and-bar")
     ctx.metric("toast", text)
+    assert view["bar"] and view["toast"], (
+        "the page was rendered again under the toast: no selection bar or toast left")
     ctx.check(view["bar"]["shown"], "the selection bar closed after an action on another card")
     ctx.check(view["toast"]["shown"] and _inside(view["toast"], view),
               f"the toast is not fully on screen: {view['toast']}")
