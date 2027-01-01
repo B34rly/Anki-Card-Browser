@@ -720,7 +720,11 @@ body.view-mode .root-header {
 #selection-bar {
     position: fixed; left: 50%; bottom: 14px;
     transform: translate(-50%, 90px);
-    display: flex; align-items: center; gap: 8px;
+    /* Its own width, not the half of the window that left: 50% leaves it, up
+       to the window's: past that the buttons wrap onto further rows. */
+    width: max-content; max-width: calc(100vw - 28px); box-sizing: border-box;
+    display: flex; flex-wrap: wrap; justify-content: center;
+    align-items: center; gap: 8px;
     background: Canvas; color: CanvasText;
     border: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
     border-radius: 10px; padding: 8px 14px;
@@ -729,8 +733,10 @@ body.view-mode .root-header {
     transition: transform 0.2s ease, opacity 0.2s ease;
 }
 #selection-bar.open { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
-/* Keep the last card row reachable while the bar floats over the grid. */
-body.selection-open { padding-bottom: 74px; }
+/* Keep the last card row reachable while the bar floats over the grid. The
+   bar's height depends on how its buttons wrap, so updateSelectionBar
+   (70_select.js) measures it. */
+body.selection-open { padding-bottom: var(--selection-bar-space); }
 #selection-bar .flag-row { display: inline-flex; padding: 0 2px; }
 #selection-count { font-size: 12px; font-weight: 600; color: GrayText; white-space: nowrap; }
 .sel-btn {

@@ -93,11 +93,17 @@ function updateSelectionBar() {
     if (!bar) return;
     var n = _selected ? _selected.size : 0;
     bar.classList.toggle('open', n > 0);
-    /* Reserve space below the grid so the bar can't cover the last row. */
-    document.body.classList.toggle('selection-open', n > 0);
     var count = document.getElementById('selection-count');
     if (count) count.textContent = n + ' selected';
+    /* Reserve space below the grid so the bar can't cover the last row: the
+       bar's height, with its gap to the window's edge on both sides. */
+    var gap = parseFloat(getComputedStyle(bar).bottom);
+    document.body.style.setProperty(
+        '--selection-bar-space', (bar.offsetHeight + 2 * gap) + 'px');
+    document.body.classList.toggle('selection-open', n > 0);
 }
+/* The bar wraps differently at another width. */
+window.addEventListener('resize', updateSelectionBar);
 
 function selectionAction(e, action) {
     e.stopPropagation();

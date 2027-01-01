@@ -897,8 +897,10 @@ A fixed bottom bar (`rendering.build_selection_bar()`, injected once per page by
 (0–7), suspend, unsuspend, bury, change-deck, add-tag, and delete, plus a close
 button. Every button calls `selectionAction()`, which sends
 `pycmd('bulk:<action>:<lead cids>')` — the selected units' own ids, not their
-expanded members. While the bar is open, `body.selection-open` adds bottom
-padding to the page so the fixed bar can't cover the last grid row.
+expanded members. The bar is never wider than the window: its buttons wrap
+onto further rows. While it is open, `body.selection-open` adds bottom padding
+to the page, as much as the bar is measured to cover, so the fixed bar can't
+cover the last grid row.
 
 `CardTray._on_bulk_action` (`tray/card_commands.py`) handles it:
 - expands each lead to its full IO/note-group membership
