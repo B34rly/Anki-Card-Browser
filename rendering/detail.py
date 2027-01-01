@@ -145,6 +145,7 @@ def build_detail_actions(
         f'{btn(bury_action, bury_label)}'
         f'{btn("review_now", "Review now")}'
         f'{btn("set_due", "Set due…")}'
+        f'{btn("grade_now", "Grade now…")}'
         f'{btn("forget", "Forget")}'
         f'{btn("reposition", "Reposition…") if can_reposition else ""}'
         f'{btn("add_tag", "Add tag…")}'

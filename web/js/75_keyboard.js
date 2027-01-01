@@ -169,6 +169,14 @@ var KEYMAP = [
      prevent: true,
      run: function() { _kbBulk('toggle_mark'); }},
 
+    {hint: 'Ctrl+Shift+G', desc: 'Grade now', ctx: ['grid'], edit: true,
+     match: function(e) {
+         return (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey
+             && e.key.toLowerCase() === 'g';
+     },
+     prevent: true,
+     run: function() { _kbBulk('grade_now'); }},
+
     {hint: 'E', desc: 'Edit card', ctx: ['grid'], edit: true,
      match: function(e) { return _plain(e, ['e']); },
      run: function() {

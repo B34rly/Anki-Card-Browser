@@ -249,6 +249,7 @@ def build_card_menu(
         f'{bury_btn}'
         f'<button onclick="cardAction(event,\'review_now\',\'{cids_str}\')">Review{suffix} now</button>'
         f'<button onclick="cardAction(event,\'set_due\',\'{cids_str}\')">Set due date…</button>'
+        f'<button onclick="cardAction(event,\'grade_now\',\'{cids_str}\')">Grade now…{key_hint("Ctrl+Shift+G")}</button>'
         f'<button onclick="cardAction(event,\'forget\',\'{cids_str}\')">Forget{suffix}</button>'
         f'{reposition_btn}'
         f'<hr class="card-menu-sep">'
