@@ -121,7 +121,9 @@ var KEYMAP = [
          var el = _kbEl(_kbFocusId);
          if (!el) return;
          e.preventDefault();
-         _kbOpen(el);
+         /* Python shows the detail kind the id stands for: a note group's
+            lead gets the note detail. */
+         _cmd('card_detail:' + _unitDetailId(el));
      }},
 
     {hint: 'Space', desc: 'Select / deselect', ctx: ['grid'], edit: true,
@@ -288,15 +290,6 @@ function _kbMove(dx, dy) {
         if (score < bestScore) { bestScore = score; best = el; }
     });
     if (best) _kbSetFocus(best);
-}
-
-function _kbOpen(el) {
-    if (el.hasAttribute('data-group-lead')) {
-        _cmd('note_detail:' + _unitDetailId(el));
-    } else {
-        /* Python re-dispatches group leads to the right detail kind. */
-        _cmd('card_detail:' + _unitDetailId(el));
-    }
 }
 
 /* ── Shortcut cheat-sheet (?) — rendered from KEYMAP ── */

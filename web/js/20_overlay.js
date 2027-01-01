@@ -120,12 +120,9 @@ function overlayNav(dir) {
     var next = units[idx + dir];
     if (!next) return;
     _overlayNavDir = dir;  /* consumed by showCardDetail for the slide */
-    if (next.hasAttribute('data-group-lead')) {
-        pycmd('note_detail:' + _unitDetailId(next));
-    } else {
-        /* Python re-dispatches group leads to the right detail kind. */
-        pycmd('card_detail:' + _unitDetailId(next));
-    }
+    /* Python shows the detail kind the id stands for: a note group's lead
+       gets the note detail. */
+    pycmd('card_detail:' + _unitDetailId(next));
 }
 
 /* ── Note group: detail overlay (fields + card template dropdown) ── */
