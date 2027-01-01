@@ -171,7 +171,18 @@ class CardTray(
     @edit_mode.setter
     def edit_mode(self, value: bool) -> None:
         self._edit_mode = value
-        self._web.eval(f"setEditMode({'true' if value else 'false'})")
+        self._sync_page(f"setEditMode({'true' if value else 'false'})")
+
+    def _sync_page(self, js: str) -> None:
+        """Apply a view-state change to the rendered page, if there is one.
+
+        Until the first render the webview holds a blank document without the
+        tray's script, and AnkiWebView queues evals only while a load is
+        pending, so an eval sent then would run there and throw. Nothing is
+        lost by skipping it: _render_page bakes the state into the page.
+        """
+        if self._tree_root is not None:
+            self._web.eval(js)
 
     def set_filters(
         self,

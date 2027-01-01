@@ -609,6 +609,10 @@ actual top-level deck change resets to the top.
   `restoreScroll`, `showCardDetail`, `closeOverlay`, `clearSelection`,
   `showToast`, `setDensity`, `mountSection`, `focusDetailFields`,
   `toggleKbHelp`.
+- View state set before the first render (`edit_mode`, `set_density`) is not
+  evaled: the webview then holds a blank document without the tray's script,
+  and an eval is only queued while a load is pending. `CardTray._sync_page`
+  skips the push and `_render_page` bakes the state into the page.
 
 ### JavaScript → Python (`pycmd('action:payload')`, dispatched by `_on_bridge_cmd`)
 
