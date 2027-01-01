@@ -391,6 +391,8 @@ drag-drop; nothing here touches the webview.
   review-now; `set_due` and `reposition` prompt first.
 - `prompt_tag_action` — prompts then bulk-adds/removes a tag, returning
   nid → [cids] for every affected note (tags show on every card of a note).
+- `toggle_mark` — adds Anki's `marked` tag to the notes behind the cards, or
+  removes it when every one of them has it already.
 - `prompt_change_deck`, `resolve_normal_deck` (refuses filtered/dyn decks as move
   targets), `move_cards`, `confirm_delete`.
 
@@ -737,6 +739,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `flag_0` … `flag_7` | cids | Set the flag on the card(s) (`flag_0` clears) + targeted refresh |
 | `set_due` / `reposition` | cids | Prompt, then set due date / reposition new card(s) |
 | `add_tag` / `remove_tag` | cids | Prompt, then add/remove a tag on the note(s); refreshes each note |
+| `toggle_mark` | cids | Mark the note(s) with Anki's `marked` tag, or unmark them when all are marked; refreshes each note |
 | `change_deck` | cids | Prompt for a deck and move the card(s); re-renders the tree |
 | `change_notetype` | cids | Opens Anki's Change Notetype dialog for the card(s)' notes |
 | `delete_card` | cids | Deletes card(s)/note (after confirmation) and removes from the DOM |
@@ -906,7 +909,8 @@ cover the last grid row.
 - expands each lead to its full IO/note-group membership
   (`PageBuilder.expand_group_cids`);
 - `change_deck` / `delete` / `add_tag` / `remove_tag` prompt (via `tray/actions.py`,
-  the same helpers the single-card menus use) then apply;
+  the same helpers the single-card menus use) then apply; `toggle_mark` uses
+  its helper there without a prompt;
 - any other action (`flag_N`, suspend, unsuspend, bury, unbury, forget, …) goes
   through `actions.apply_scheduling_action`;
 - every action runs its own `CollectionOp`; the refresh comes solely from the

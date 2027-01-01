@@ -148,6 +148,7 @@ def build_detail_actions(
         f'{btn("forget", "Forget")}'
         f'{btn("reposition", "Reposition…") if can_reposition else ""}'
         f'{btn("add_tag", "Add tag…")}'
+        f'{btn("toggle_mark", "Toggle mark")}'
         f'{btn("change_deck", "Change deck…")}'
         f'<button class="detail-btn detail-btn-danger" '
         f'onclick="deleteCard(event,\'{cids_str}\')">{delete_label}</button>'

@@ -15,17 +15,22 @@ from __future__ import annotations
 from anki.cards import CardId
 from anki.decks import DeckId
 from anki.notes import NoteId
+from anki.tags import MARKED_TAG
 from aqt.operations import CollectionOp
 from aqt.qt import QInputDialog, QMessageBox
 
-from ..core.card_data import get_cards_metadata, get_tags_for_cards
+from ..core.card_data import (
+    filter_cards_by_tag,
+    get_cards_metadata,
+    get_tags_for_cards,
+)
 
 # Bridge actions handled by apply_scheduling_action / the tag & deck prompts
 # (plus any "flag_N").
 CARD_ACTIONS = (
     "suspend", "unsuspend", "review_now", "bury", "unbury", "forget",
-    "set_due", "reposition", "add_tag", "remove_tag", "change_deck",
-    "change_notetype",
+    "set_due", "reposition", "add_tag", "remove_tag", "toggle_mark",
+    "change_deck", "change_notetype",
 )
 
 
@@ -142,6 +147,27 @@ def prompt_tag_action(parent, col, action: str, cids) -> bool:
         _start_op(
             parent, lambda c: c.tags.bulk_remove(note_ids, tag),
             f"Untagged {n_label}",
+        )
+    return True
+
+
+def toggle_mark(parent, col, cids) -> bool:
+    """Start the op marking the notes behind *cids* (Anki's `marked` tag), or
+    unmarking them when every one is marked already."""
+    card_ids = [int(c) for c in cids]
+    note_ids = _note_ids(col, card_ids)
+    if not note_ids:
+        return False
+    n_label = _notes_label(len(note_ids))
+    if len(filter_cards_by_tag(col, card_ids, MARKED_TAG)) == len(card_ids):
+        _start_op(
+            parent, lambda c: c.tags.bulk_remove(note_ids, MARKED_TAG),
+            f"Unmarked {n_label}",
+        )
+    else:
+        _start_op(
+            parent, lambda c: c.tags.bulk_add(note_ids, MARKED_TAG),
+            f"Marked {n_label}",
         )
     return True
 

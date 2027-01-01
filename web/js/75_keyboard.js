@@ -150,6 +150,13 @@ var KEYMAP = [
      match: function(e) { return _plain(e, ['0', '1', '2', '3', '4', '5', '6', '7']); },
      run: function(e) { _kbBulk('flag_' + e.key); }},
 
+    {hint: 'Ctrl+K', desc: 'Toggle mark', ctx: ['grid'], edit: true,
+     match: function(e) {
+         return (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
+     },
+     prevent: true,
+     run: function() { _kbBulk('toggle_mark'); }},
+
     {hint: 'E', desc: 'Edit card', ctx: ['grid'], edit: true,
      match: function(e) { return _plain(e, ['e']); },
      run: function() {

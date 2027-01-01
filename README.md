@@ -47,13 +47,14 @@ other add-ons show up automatically without a full reload.
   review history, and directly-editable fields. Ctrl+Enter saves through
   Anki's undo system; the grid updates in place.
 - **Card actions** — flag (1–7), suspend/unsuspend, bury/unbury, forget,
-  reschedule, set due date, reposition, review now, add/remove tag, change
-  deck, change notetype, and delete — from a per-card menu or the inspector.
+  reschedule, set due date, reposition, review now, add/remove tag, toggle
+  mark, change deck, change notetype, and delete — from a per-card menu or the
+  inspector.
   Every action shows a toast and is undoable with Ctrl+Z.
 - **Multiselect & bulk actions** — Ctrl/Cmd-click, Shift-click for ranges, or
   Ctrl+A for everything in view; a bottom bar applies flags, suspend, bury,
-  change deck, add tag, find & replace, change notetype, or delete to the whole
-  selection.
+  change deck, add tag, toggle mark, find & replace, change notetype, or delete
+  to the whole selection.
 - **Find & replace** across the selected notes (with field scoping, regex, and
   match-case), through Anki's own operation.
 - **Drag & drop** — drag cards (or a whole selection, or note groups) onto a
@@ -68,7 +69,8 @@ other add-ons show up automatically without a full reload.
 
 - **Keyboard-first** — arrows move a focus ring, Enter opens the inspector,
   Space selects, and single keys act (`s` suspend, `b` bury, `1–7` flag, `e`
-  edit, `Del` delete). `Ctrl+F` or `/` jumps to search. Press `?` (or the
+  edit, `Del` delete; `Ctrl+K` toggles the mark, as in Anki's browser). `Ctrl+F`
+  or `/` jumps to search. Press `?` (or the
   toolbar button) for the full cheat-sheet.
 - **Image Occlusion** — IO notes render as one card with every mask overlaid on
   the image; suspended occlusions are greyed.
