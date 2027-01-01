@@ -227,9 +227,13 @@ def _stale_units(page) -> list[str]:
 
 # layoutGrid as it was when it measured every unit of the chunk on every call.
 # It lets a card span three columns whatever the grid has, so the test below
-# keeps to windows at least three columns wide.
+# keeps to windows at least three columns wide. The row height and the gap
+# were constants then, right for the default density only; here they are the
+# grid's own, as the step in compact density needs.
 _MEASURE_EVERYTHING_JS = """layoutGrid = function(container) {
     var cards = container.querySelectorAll('.card-frame, .note-group, .card-placeholder');
+    var grid = getComputedStyle(container);
+    var _gridRowH = parseFloat(grid.gridAutoRows), _gridGap = parseFloat(grid.rowGap);
 
     /* ── Pass 1: reset to 1-col, measure natural heights ── */
     cards.forEach(function(card) {
