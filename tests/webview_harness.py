@@ -151,6 +151,14 @@ class DomPage:
             self._served_dir.cleanup()
 
 
+def visible_toast(page: DomPage) -> str | None:
+    """The message of the toast *page* is showing; None when it shows none."""
+    return page.run_js(
+        "(function() { var el = document.getElementById('toast');"
+        " return el && el.classList.contains('visible') ? el.textContent : null; })()"
+    )
+
+
 def js_str(value) -> str:
     """JSON-encode a value for direct embedding in a JS snippet."""
     return json.dumps(value)

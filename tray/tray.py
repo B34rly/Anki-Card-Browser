@@ -30,6 +30,7 @@ State contract (owned here, used by both mixins):
     _mounted          deck ids whose own cards a deferred page holds
     _edit_mode        view/edit toggle
     _open_detail      ("card"|"note", unit id) while the overlay shows one
+    _op_toast         the toast of an op whose hook has not finished yet
     _table_view       flat triage table instead of the grid
     _density          grid density (compact / comfortable / spacious)
 """
@@ -132,6 +133,7 @@ class CardTray(
         self._table_view: bool = False
         self._collapsed_decks: set[int] = set()
         self._open_detail: tuple[str, int] | None = None
+        self._op_toast: str | None = None
         self._eager: bool = False
         self._tree_root = None
         self._tree_name: str = ""
@@ -255,10 +257,19 @@ class CardTray(
         """React to any collection op — ours or external — with the minimal
         refresh. Structural (deck/notetype) changes are left to the viewer,
         which rebuilds the whole browser including the deck dropdown."""
+        if changes.deck or changes.notetype:
+            # The viewer's handler runs after this one, and its render is
+            # the one that takes the op's toast along.
+            return
+        try:
+            self._refresh_after_op(changes)
+        finally:
+            # A toast no render took along is on the page that stayed.
+            self._op_toast = None
+
+    def _refresh_after_op(self, changes) -> None:
         col = mw.col
         if col is None or self._tree_root is None:
-            return
-        if changes.deck or changes.notetype:
             return
         if not (changes.card or changes.note or changes.study_queues):
             return
@@ -318,6 +329,17 @@ class CardTray(
     def show_toast(self, msg: str) -> None:
         """Transient in-page feedback (bottom-center pill, auto-hides)."""
         self._web.eval(f"showToast({json.dumps(msg)})")
+
+    def show_op_toast(self, msg: str) -> None:
+        """Feedback for an op, from its success callback.
+
+        Anki fires the op hook right after that callback, and the refresh
+        answering the op may replace the page this toast goes to. The
+        message is therefore kept until the hook has been answered, and a
+        page rendered before then starts with it (_render_page).
+        """
+        self._op_toast = msg
+        self.show_toast(msg)
 
     def show_shortcuts(self) -> None:
         """Open the in-page keyboard cheat-sheet (toolbar ? button)."""

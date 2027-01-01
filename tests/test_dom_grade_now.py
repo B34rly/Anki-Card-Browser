@@ -14,7 +14,7 @@ from anki.cards import CardId
 from anki.scheduler_pb2 import CardAnswer
 
 from conftest import addon_module
-from webview_harness import DomPage
+from webview_harness import DomPage, visible_toast
 
 actions = addon_module("tray.actions")
 
@@ -108,6 +108,34 @@ def test_card_menu_grades_the_card_and_undo_takes_it_back(
     actions.undo_redo(tray)
     assert _answers(col, apple) == []
     assert col.get_card(CardId(apple)).reps == 0
+
+
+def test_the_toast_for_a_grade_is_on_the_page_rendered_in_answer_to_it(
+    parent_browser, fake_mw, grade_dialog
+):
+    """Regression: the toast went to the page the grade was made on, which
+    the render for the deck's changed counts then replaced."""
+    tray = parent_browser.tray
+    apple = fake_mw.col._test_cids["apple"]
+    grade_dialog.rating = CardAnswer.GOOD
+    page = _edit_page(tray)
+    pages = len(tray._web.pages)
+    try:
+        page.run_js(
+            f"document.querySelector('#menu-{apple} button[onclick*=\"grade_now\"]')"
+            ".click(); true"
+        )
+        page.pump_bridge(tray)
+    finally:
+        page.close()
+    assert len(tray._web.pages) > pages
+
+    page = DomPage(tray._web.page_html)
+    try:
+        page.wait_loaded()
+        assert visible_toast(page) == "Graded 1 card"
+    finally:
+        page.close()
 
 
 def test_ctrl_shift_g_grades_the_selection_unless_the_dialog_is_closed(

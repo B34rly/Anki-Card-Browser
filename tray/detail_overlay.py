@@ -160,7 +160,7 @@ class DetailOverlayMixin:
         note.fields = fields
 
         def _back_to_view(_res) -> None:
-            self.show_toast("Saved")
+            self.show_op_toast("Saved")
             self._on_card_detail(col, str(unit))
 
         CollectionOp(self, lambda c: c.update_note(note)).success(

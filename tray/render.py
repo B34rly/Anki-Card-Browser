@@ -205,7 +205,9 @@ class RenderMixin:
         """Render the full page with CSS, body content, overlay, and JS.
 
         The current edit/view mode is baked into the page (no post-render
-        eval, so edit controls never flash in the wrong mode). Webview evals
+        eval, so edit controls never flash in the wrong mode), and so is the
+        toast of an op this render answers (CardTray.show_op_toast), which
+        was sent to the page being replaced. Webview evals
         are queued until the DOM is ready, so the scroll restore lands after
         load.
         """
@@ -215,6 +217,10 @@ class RenderMixin:
         ) + " }"
         mode_js = "true" if self._edit_mode else "false"
         patterns = highlight_patterns(mw.col, self._filters.search_text)
+        # "<" escaped: the message may hold a deck name, which must not be
+        # able to end the script element.
+        toast = json.dumps(self._op_toast).replace("<", "\\u003c")
+        self._op_toast = None
         self._web.stdHtml(
             f"<style>{color_vars}\n{tray_css()}</style>"
             # After the tray's own sheet, as the per-card copies were: a
@@ -233,6 +239,7 @@ class RenderMixin:
             f"<script>var _initialEditMode = {mode_js};"
             f" var _searchPatterns = {json.dumps(patterns)};"
             f" var _initialDensity = {json.dumps(self._density)};"
+            f" var _initialToast = {toast};"
             f" var _chunkUnits = {builder_mod.CHUNK_UNITS};"
             f" var _cardSheets = {self._sheets.for_new_page()};</script>"
             f"<script>{tray_js()}</script>",
