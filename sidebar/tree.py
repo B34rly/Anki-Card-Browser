@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from aqt import mw
 from aqt.qt import (
     QApplication,
     QWidget,
@@ -22,6 +23,7 @@ from aqt.qt import (
 )
 
 from ..core.name_filter import needle_of
+from ..core.remembered_names import RememberedNames
 from ..core.search import Join
 from ..core.sidebar_searches import (
     CARD_STATES_ICON,
@@ -41,6 +43,9 @@ from .decks import DeckSection
 from .drag_assist import DragAssist
 from .searches import SearchSection
 from .tags import TagSection
+
+# Collection-config key for the titles of the sections left open.
+_OPEN_SECTIONS_KEY = "cardBrowser_sidebar_sections"
 
 # The tray's card drags carry their lead cids as comma-separated text.
 _DRAG_CIDS_RE = re.compile(r"^\d+(,\d+)*$")
@@ -266,6 +271,16 @@ class SidebarTree(QWidget):
             lambda item: self._on_expand_changed(item, expanded=False)
         )
 
+        # The sections the user left open; a new profile starts with Decks.
+        self._filtering = False
+        self._open_sections = RememberedNames(
+            lambda: mw.col, _OPEN_SECTIONS_KEY, default=["Decks"]
+        )
+        top = self._tree.invisibleRootItem()
+        for i in range(top.childCount()):
+            section = top.child(i)
+            section.setExpanded(section.text(0) in self._open_sections)
+
     @property
     def edit_mode(self) -> bool:
         return self._edit_mode
@@ -286,6 +301,7 @@ class SidebarTree(QWidget):
         (core/name_filter.py has the rule); empty text ends the filter and
         puts the tree back as the user had it."""
         needle = needle_of(text)
+        self._filtering = bool(needle)
         for section in (self._decks, *self._search_sections):
             section.filter(needle)
 
@@ -330,6 +346,13 @@ class SidebarTree(QWidget):
     # ── Routing ──
 
     def _on_expand_changed(self, item: QTreeWidgetItem, expanded: bool) -> None:
+        # A section row opened or closed by the user is remembered; what is
+        # done to the filtered view is not.
+        if item.parent() is None and not self._filtering:
+            if expanded:
+                self._open_sections.add(item.text(0))
+            else:
+                self._open_sections.discard(item.text(0))
         if not any(s.expansion_changed(item, expanded) for s in self._search_sections):
             self._decks.expansion_changed(item, expanded)
 

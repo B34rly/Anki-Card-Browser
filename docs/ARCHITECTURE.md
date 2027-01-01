@@ -28,6 +28,7 @@ card-browser/
 │   ├── card_state.py         Card state classification — new/learn/review, countdown, filter/sort
 │   ├── note_grouping.py      Note-level grouping + state summaries for notes display mode
 │   ├── tag_tree.py           The collection's tags as a tree split one level at a time + the search a tag stands for
+│   ├── remembered_names.py   A set of names kept in the collection's config (which sidebar rows are open)
 │   ├── name_filter.py        The sidebar filter's rule for whether a row's name matches
 │   ├── sidebar_searches.py   The sidebar's fixed rows (today, flags, card state, note types, saved searches) + their searches
 │   └── flags.py              Flag numbers and names, including the user's renamed flags
@@ -162,6 +163,11 @@ unit-test directly.
   match are kept, so the paths without one are never split.
   `TagNode.has_match_below(needle)` says whether a level below holds a match.
 
+**`remembered_names.py`** — `RememberedNames(get_col, key, default, limit)`:
+a set of names read once from the collection's config and written back on
+every change, optionally keeping only the latest *limit*. The sidebar uses
+it for the open sections, the open tags and the open note types.
+
 **`name_filter.py`** — the sidebar filter's rule, one for every section and
 Anki's: `name_matches(name, needle)` is true when the typed text, case
 ignored, is found in the row's own name (one component of a deck or tag
@@ -260,8 +266,12 @@ refreshes the views.
 **`tree.py`** — **`SidebarTree`**, a `QWidget` wrapping a `QTreeWidget`. It
 owns the view, its look and its signals, and places the sections in Anki's
 order: **Saved Searches**, **Today**, **Flags**, **Card State**, **Decks**,
-**Note Types**, **Tags**. Only Decks starts open; the others read nothing
-until they are opened. What a section's rows are and mean is the
+**Note Types**, **Tags**. A section reads nothing until it is opened. Which
+sections are open is remembered in the collection's config
+(`cardBrowser_sidebar_sections`, the section titles) and put back when the
+tree is built; a collection that never saved it starts with only Decks
+open. Only the user's own opening and closing is saved, not what is done to
+the filtered view. Anki's own sidebar settings are not read or written. What a section's rows are and mean is the
 section's business; the tree routes clicks, expansion, the context menu and
 card drops to the section that owns the row.
 - A deck click emits `deck_selected(deck_id, full_name)`; a click on a row
@@ -327,7 +337,11 @@ are known as a whole: a title, a function giving its rows (`SearchRow`s from
 `core/sidebar_searches.py`, nested for note types) and, for Flags and Note
 Types, the search of the section row. Rows are read when the section is
 opened and again on `refresh()` if it is open; rows the user had expanded are
-expanded again. A section that was read and is empty shows no arrow.
+expanded again, also after a restart: their labels are kept in the
+collection's config (`cardBrowser_sidebar_open_<section>`; in practice only
+`..._note_types` is ever written, the other sections have no rows that
+open), and a label no longer among the section's rows is dropped when the
+rows are read. A section that was read and is empty shows no arrow.
 
 **`tags.py`** — **`TagSection`** owns the **Tags** row and everything below
 it: **Untagged**, then the collection's tags as a tree (all of them, as in
@@ -338,8 +352,15 @@ costs a scan of its notes, 0.66 s at 35,000 cards).
   level at a time). At 35,000 cards and 52,500 tags: 56 ms to open the
   section, 33 ms to open a tag with 4,367 children.
 - `refresh()` (wired to the tray's `tags_changed`) drops the rows and, if the
-  section is open, reads them again. Which tags were open is remembered for
-  the life of the widget and reapplied; it is not persisted.
+  section is open, reads them again.
+- Which tags are open is remembered in the collection's config
+  (`cardBrowser_sidebar_open_tags`, full names) and reapplied on every
+  rebuild and after a restart; a tag under a closed tag keeps its state.
+  Anki keeps this in its tag table, but reading it takes `col.tags.tree()`
+  (0.8 s at 52,500 tags), so the add-on keeps its own list: at most the 500
+  opened last, and a name is dropped when the level it was on is built and
+  it is no longer a tag with tags below it there. Bringing the tree up with
+  every section and a 4,367-child tag open takes 81–98 ms at 35,000 cards.
 - `search_for(item)` gives the search a row stands for: `tag:<full name>`
   (which Anki matches against the tag and every tag below it), `-tag:_*` for
   **Untagged**, `tag:_*` for the section row.

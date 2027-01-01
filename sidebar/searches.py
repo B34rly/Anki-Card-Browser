@@ -3,7 +3,8 @@
 Used for the sections whose rows are known as a whole (saved searches, today,
 flags, card state, note types). The rows are read when the section is opened
 and read again on refresh() if it is open; rows the user had expanded are
-expanded again, for the life of the widget.
+expanded again, also after a restart (they are kept in the collection's
+config).
 """
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from collections.abc import Callable
 from aqt import mw
 from aqt.qt import QTreeWidget, QTreeWidgetItem, Qt
 
+from ..core.remembered_names import RememberedNames
 from ..core.sidebar_searches import RowIcon, SearchRow
 from .icons import row_icon
 from .row_filter import show_all, show_matching
@@ -45,7 +47,10 @@ class SearchSection:
         self._root.setIcon(0, row_icon(icon))
         not_draggable(self._root)
         self._set_loaded(False)
-        self._expanded: set[str] = set()  # labels of the open rows below the root
+        # The labels of the open rows below the root, kept per section.
+        self._expanded = RememberedNames(
+            lambda: mw.col, f"cardBrowser_sidebar_open_{title.lower().replace(' ', '_')}"
+        )
         # The sidebar filter, while it is on. What the user opens and closes
         # in that view is not remembered, nor is what the filter opens.
         self._needle = ""
@@ -121,7 +126,10 @@ class SearchSection:
         col = mw.col
         if col is None:
             return
-        self._root.addChildren(_items(self._read_rows(col)))
+        rows = self._read_rows(col)
+        self._root.addChildren(_items(rows))
+        labels = {row.label for row in rows}
+        self._expanded.discard(*(name for name in self._expanded if name not in labels))
         self._restore_open_rows()
 
     def _restore_open_rows(self) -> None:

@@ -116,6 +116,7 @@ Responsibilities*.
 | Change the sidebar's Decks section     | `sidebar/decks.py`                  |
 | Change the sidebar's Tags section      | `sidebar/tags.py`, `core/tag_tree.py` |
 | Change tag rename / delete / move      | `sidebar/tag_ops.py`                |
+| Change which open sidebar rows are remembered | `core/remembered_names.py`; the keys in `sidebar/tree.py`, `tags.py`, `searches.py` |
 | Change a sidebar row's icon            | the `RowIcon` in `core/sidebar_searches.py` (search rows) or `sidebar/decks.py` / `sidebar/tags.py`; drawing in `sidebar/icons.py` |
 | Change what the sidebar filter matches | `core/name_filter.py`               |
 | Change which rows the sidebar filter shows or opens | `sidebar/row_filter.py`, `sidebar/tag_filter.py` (tags) |

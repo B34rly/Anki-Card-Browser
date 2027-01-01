@@ -1349,3 +1349,124 @@ def test_tag_rows_found_by_the_filter_have_their_icons_too(qapp, fake_mw):
     w.filter("veg")
     shown = sidebar_row(w, "Tags", "cooking", "veg").icon(0).pixmap(16).toImage()
     assert shown == _ankis_icon("tag-outline")
+
+
+# ── What was open is remembered across restarts ──
+
+
+def _reopened(fake_mw):
+    """The tree as it comes up the next time the browser is opened."""
+    return _make_tree(fake_mw)
+
+
+def test_a_new_profile_starts_with_only_the_decks_section_open(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    assert _on_show(w) == [
+        "Saved Searches", "Today", "Flags", "Card State",
+        "Decks", "  Alpha", "  Beta",
+        "Note Types", "Tags",
+    ]
+
+
+def test_the_sections_and_rows_left_open_are_open_the_next_time(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Flags").setExpanded(True)
+    sidebar_row(w, "Decks").setExpanded(False)
+    sidebar_row(w, "Note Types").setExpanded(True)
+    sidebar_row(w, "Note Types", "Cloze").setExpanded(True)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking", "fruit").setExpanded(True)
+    sidebar_row(w, "Today").setExpanded(True)
+    sidebar_row(w, "Today").setExpanded(False)  # opened, then closed again
+    left = _on_show(w)
+    assert "      citrus" in left and "    Back Extra" in left and "  Red" in left
+    assert "  Alpha" not in left and "  Due" not in left
+
+    assert _on_show(_reopened(fake_mw)) == left
+
+
+def test_a_tag_closed_with_tags_open_below_it_finds_them_open_when_reopened(
+    qapp, fake_mw
+):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking", "fruit").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(False)
+
+    w = _reopened(fake_mw)
+    assert _on_show(w)[-4:] == ["Tags", "  Untagged", "  baking", "  cooking"]
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    assert _on_show(w)[-3:] == ["    fruit", "      citrus", "    veg"]
+
+
+def test_what_a_filter_opens_and_what_is_toggled_under_it_is_not_remembered(
+    qapp, fake_mw
+):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Flags").setExpanded(True)
+    left = _on_show(w)
+
+    w.filter("citrus")  # opens Tags, cooking and fruit; hides the rest
+    sidebar_row(w, "Tags", "cooking", "fruit").setExpanded(False)
+    sidebar_row(w, "Tags").setExpanded(False)
+    assert _on_show(_reopened(fake_mw)) == left  # reopened with the filter still on
+    w.filter("red")
+    sidebar_row(w, "Flags").setExpanded(False)  # open before the filter
+    w.filter("tags")
+    sidebar_row(w, "Tags").setExpanded(True)  # closed before the filter
+    w.filter("")
+    assert _on_show(_reopened(fake_mw)) == left
+
+
+def test_an_open_tag_that_is_gone_is_forgotten(qapp, fake_mw):
+    col = fake_mw.col
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking", "fruit").setExpanded(True)
+
+    col.tags.remove("cooking::fruit")
+    _reopened(fake_mw)  # the level it was on is built without it
+    add_basic_note(col, "Parent", "lime", "", tags=["cooking::fruit::citrus"])
+    w = _reopened(fake_mw)
+    assert sidebar_row(w, "Tags", "cooking").isExpanded()
+    assert not sidebar_row(w, "Tags", "cooking", "fruit").isExpanded()
+
+
+def test_only_so_many_open_tags_are_remembered_the_latest_ones(
+    qapp, fake_mw, monkeypatch
+):
+    col = fake_mw.col
+    for top in ("p", "q", "r"):
+        add_basic_note(col, "Parent", top, "", tags=[f"{top}::leaf"])
+    monkeypatch.setattr(addon_module("sidebar.tags"), "_OPEN_TAGS_REMEMBERED", 2)
+    w = _make_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    for top in ("p", "q", "r"):
+        sidebar_row(w, "Tags", top).setExpanded(True)
+
+    w = _reopened(fake_mw)
+    assert [sidebar_row(w, "Tags", top).isExpanded() for top in ("p", "q", "r")] == [
+        False, True, True,
+    ]
+
+
+def test_an_open_note_type_that_is_gone_is_forgotten(qapp, fake_mw):
+    col = fake_mw.col
+
+    def rename(old: str, new: str) -> None:
+        notetype = col.models.by_name(old)
+        notetype["name"] = new
+        col.models.update_dict(notetype)
+
+    w = _make_tree(fake_mw)
+    sidebar_row(w, "Note Types").setExpanded(True)
+    sidebar_row(w, "Note Types", "Cloze").setExpanded(True)
+
+    rename("Cloze", "Gaps")
+    _reopened(fake_mw)  # the section is built without a "Cloze"
+    rename("Gaps", "Cloze")
+    w = _reopened(fake_mw)
+    assert not sidebar_row(w, "Note Types", "Cloze").isExpanded()
