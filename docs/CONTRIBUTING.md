@@ -46,8 +46,10 @@ Responsibilities*.
 - **`core/`** — collection data and domain logic. No Qt, no HTML: `card_data.py`
   (SQL/IO parsing), `search.py` (card search through Anki's engine),
   `card_state.py` (state classification, sort/filter), `note_grouping.py`
-  (note-level grouping), `tag_tree.py` (the tags as a lazily split tree). Safe
-  to reason about without a webview in the picture.
+  (note-level grouping), `tag_tree.py` (the tags as a lazily split tree),
+  `sidebar_searches.py` (the sidebar's fixed rows and their searches),
+  `flags.py` (flag names). Safe to reason about without a webview in the
+  picture.
 - **`rendering/`** — pure HTML builders, split by shape: `frames.py` (base card
   chrome + the multiselect bar), `io_cards.py` (Image Occlusion), `notes.py`
   (field tables / note groups), `detail.py` (the inspector overlay),
@@ -57,6 +59,7 @@ Responsibilities*.
   mutations shared by the sidebar and the tray's header menus).
 - **`sidebar/`** — the sidebar: `tree.py` (the `SidebarTree` widget, which
   places the sections and routes events), `decks.py` (the Decks section),
+  `searches.py` (a section of rows that each stand for one search),
   `tags.py` (the Tags section, built as it is expanded).
 - **`tray/`** — the card tray webview and the Python↔JS bridge. `tray.py` owns
   the widget, the refresh pipeline and bridge dispatch; its mixins each hold
@@ -109,6 +112,8 @@ Responsibilities*.
 | Change the sidebar tree (look, signals, drops) | `sidebar/tree.py`           |
 | Change the sidebar's Decks section     | `sidebar/decks.py`                  |
 | Change the sidebar's Tags section      | `sidebar/tags.py`, `core/tag_tree.py` |
+| Change a sidebar search row (today, flags, card state, note types) | `core/sidebar_searches.py` |
+| Add a sidebar section of search rows   | `sidebar/tree.py` (a `SearchSection`), rows in `core/sidebar_searches.py` |
 | Change deck data queries               | `decks/data.py`                     |
 | Change deck add/rename/delete dialogs  | `decks/ops.py`                      |
 

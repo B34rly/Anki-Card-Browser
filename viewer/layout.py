@@ -25,7 +25,6 @@ from aqt.qt import (
 )
 
 from ..sidebar import SidebarTree
-from .searches import open_saved_search_menu
 
 
 def build_deck_panel(widget) -> QWidget:
@@ -117,9 +116,7 @@ def build_search_row(widget) -> QWidget:
     widget._saved_search_btn = QPushButton("☆")
     widget._saved_search_btn.setObjectName("sortDirBtn")
     widget._saved_search_btn.setToolTip("Saved searches")
-    widget._saved_search_btn.clicked.connect(
-        lambda: open_saved_search_menu(widget, widget._saved_search_btn)
-    )
+    widget._saved_search_btn.clicked.connect(widget._open_saved_searches)
     widget._search_timer = QTimer()
     widget._search_timer.setSingleShot(True)
     widget._search_timer.setInterval(300)
