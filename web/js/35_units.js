@@ -21,7 +21,8 @@
    - Ids are strings.
 
    unitEl() and _detailUnits() are for what needs a node (marking one,
-   geometry); they only see units that are in the document. */
+   geometry); they only see units that are in the document. A node is found by
+   its element id, see shapeEl(). */
 var _unitLists = new WeakMap();  /* container element → its unit ids */
 
 /* Take over the ids of the unit containers in *root* (itself included), which
@@ -101,12 +102,8 @@ function moveUnitId(id, target, afterIds) {
 
 /* ── Units as nodes ── */
 
-/* Matches unit nodes: all of them, or with *id* the ones of that unit. */
-function _unitSelector(id) {
-    var is = id === undefined ? '' : '="' + id + '"';
-    return '.card-frame[data-cid' + is + '], .note-group[data-group-lead' + is + '], '
-        + '.card-placeholder[data-lazy' + is + '], .card-row[data-cid' + is + ']';
-}
+var _unitSelector = '.card-frame[data-cid], .note-group[data-group-lead], '
+    + '.card-placeholder[data-lazy], .card-row[data-cid]';
 
 function _unitDetailId(el) {
     return el.getAttribute('data-cid') || el.getAttribute('data-group-lead')
@@ -118,16 +115,25 @@ function _unitDetailId(el) {
    Inner cards of an expanded note group are not units. */
 function _detailUnits(root) {
     return Array.prototype.filter.call(
-        (root || document).querySelectorAll(_unitSelector()),
+        (root || document).querySelectorAll(_unitSelector),
         function(el) { return !el.closest('.note-cards-body'); }
     );
 }
 
+/* The node of *shape* that stands for *id*, or null while there is none.
+   Python gives every such node an element id made of the two: "card" for a
+   card frame or table row (data-cid), "group" for a note group
+   (data-group-lead), "lazy" for a placeholder (data-lazy). The browser keeps
+   its own index of element ids, so this is the one way from an id to a node:
+   it costs the same on a page of any size, needs no upkeep when nodes are
+   filled, replaced, moved or removed, and answers null for a unit that has
+   no node. A selector over the document walks every node of the page. */
+function shapeEl(shape, id) {
+    return document.getElementById(shape + '-' + id);
+}
+
 /* The node of unit *id*, or null while it has none. */
 function unitEl(id) {
-    var found = document.querySelectorAll(_unitSelector(id));
-    for (var i = 0; i < found.length; i++) {
-        if (!found[i].closest('.note-cards-body')) return found[i];
-    }
-    return null;
+    var el = shapeEl('group', id) || shapeEl('lazy', id) || shapeEl('card', id);
+    return el && !el.closest('.note-cards-body') ? el : null;
 }

@@ -287,7 +287,7 @@ def render_normal_card(col, cid: int, sheets: CardSheets) -> str:
         can_reposition=is_new, delete_label="Delete card",
     )
     return (
-        f'<div class="{cls}" data-cid="{cid}" draggable="true" onclick="expandCard(this)">'
+        f'<div class="{cls}" id="card-{cid}" data-cid="{cid}" draggable="true" onclick="expandCard(this)">'
         f'  <div class="card-top-bar">'
         f'    {flag_html}'
         f'    {badge}'

@@ -238,7 +238,7 @@ function _kbSetFocus(el) {
    toggleSelect and toggleMenu. Inner cards of a note group aren't units. */
 function _kbFollowGesture(el) {
     var unit = el && el.closest
-        ? el.closest(_unitSelector()) : null;
+        ? el.closest(_unitSelector) : null;
     if (unit && unit.closest('.note-cards-body')) {
         /* An inner card of an expanded note group isn't a unit — focus the
            enclosing group instead. */

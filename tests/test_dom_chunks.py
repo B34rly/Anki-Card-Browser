@@ -303,6 +303,76 @@ def test_splitting_a_chunk_does_not_fade_its_cards_in_again(chunked_tray, fake_m
         assert len(_chunks(page, two)) > 3  # one of the moves split a chunk
 
 
+def _is_placeholder(page, cid: int) -> bool:
+    return page.run_js(f"{_unit(cid)}.classList.contains('card-placeholder')")
+
+
+def _is_suspended(page, cid: int) -> bool:
+    return page.run_js(f"{_unit(cid)}.classList.contains('suspended')")
+
+
+def _fill_suspend_delete(page, tray, col, cid: int) -> None:
+    """Python fills, replaces and removes one card, each seen on the page."""
+    tray._web.evals.clear()
+    tray._on_bridge_cmd(f"lazy_load:{cid}")
+    _replay_evals(page, tray)
+    assert not _is_placeholder(page, cid)
+    assert not _is_suspended(page, cid)
+
+    tray._on_bridge_cmd(f"bulk:suspend:{cid}")
+    assert tray._web.evals_matching(f"replaceCard({cid}")
+    _replay_evals(page, tray)
+    assert _is_suspended(page, cid)
+
+    col.remove_notes_by_card([cid])
+    tray.sync_external_changes(col)
+    assert tray._web.evals_matching(f"removeCard({cid})")
+    _replay_evals(page, tray)
+    assert page.run_js(f"{_unit(cid)} === null")
+
+
+def test_updates_reach_a_card_moved_into_a_split_chunk(chunked_tray, fake_mw):
+    """The card is in another deck than the page was built with, in a chunk
+    that did not exist then."""
+    col = fake_mw.col
+    two = _did(col, "Big::Two")
+    moved = _cids(col, "Big::One")
+    with _open_page(chunked_tray, connected=False) as page:
+        chunked_tray._web.evals.clear()
+        for cid in reversed(moved):
+            chunked_tray._on_bridge_cmd(f"move_cards:{two}:{cid}")
+        # Only the moves: cards this new also count as modified, and being
+        # replaced would fill them.
+        page.run_js("; ".join(chunked_tray._web.evals_matching("moveUnit(")) + "; true")
+        chunks = _chunks(page, two)
+        assert len(chunks) > 3  # the moves split a chunk
+        target = next(cid for cid in moved if cid not in chunks[0])
+        assert _is_placeholder(page, target)
+
+        _fill_suspend_delete(page, chunked_tray, col, target)
+        chunks = [[cid for cid in chunk if cid != target] for chunk in chunks]
+        assert _chunks(page, two) == [chunk for chunk in chunks if chunk]
+
+
+def test_updates_reach_a_card_of_a_rebuilt_section(chunked_tray, fake_mw, monkeypatch):
+    # A section this small would be rebuilt with its cards already filled.
+    monkeypatch.setattr(builder_mod, "EAGER_RENDER_LIMIT", 0)
+    col = fake_mw.col
+    two = _did(col, "Big::Two")
+    target = _cids(col, "Big::Two")[4]
+    with _open_page(chunked_tray, connected=False) as page:
+        chunked_tray._web.evals.clear()
+        add_basic_note(col, "Big::Two", "new", "x")
+        chunked_tray.sync_external_changes(col)
+        rebuilt = chunked_tray._web.evals_matching(f"replaceSection({two}")
+        assert rebuilt
+        page.run_js("; ".join(rebuilt) + "; true")
+        assert _is_placeholder(page, target)
+
+        _fill_suspend_delete(page, chunked_tray, col, target)
+        assert _flat(_chunks(page, two)) == _cids(col, "Big::Two")
+
+
 def test_added_card_rebuilds_the_section_into_full_chunks(chunked_tray, fake_mw):
     col = fake_mw.col
     two = _did(col, "Big::Two")

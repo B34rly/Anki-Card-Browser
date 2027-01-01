@@ -68,7 +68,7 @@ setInterval(function() {
 function fillCards(data) {
     var affectedChunks = new Set();
     for (var key in data) {
-        var el = document.querySelector('[data-lazy="' + key + '"]');
+        var el = shapeEl('lazy', key);
         if (el) {
             var tmp = document.createElement('div');
             tmp.innerHTML = data[key].trim();

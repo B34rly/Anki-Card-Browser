@@ -70,7 +70,7 @@ def _row_html(cid: int, m: dict, today: int, deck_name: str) -> str:
     due_txt = card_countdown_from_meta(m, today) or "—"
     front = _esc(str(m.get("sfld", "")))[:120]
     return (
-        f'<tr class="card-row" data-cid="{cid}" onclick="expandCard(this)">'
+        f'<tr class="card-row" id="card-{cid}" data-cid="{cid}" onclick="expandCard(this)">'
         f'<td class="col-state">{flag_html}{_state_cell(m, today)}</td>'
         f'<td class="col-front" title="{front}">{front}</td>'
         f'<td class="col-deck">{_esc(deck_name)}</td>'

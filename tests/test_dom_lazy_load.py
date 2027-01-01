@@ -72,3 +72,43 @@ def test_eager_search_page_needs_no_bridge(qapp, tray, fake_mw):
         assert page.run_js("document.body.textContent.indexOf('banana bread') >= 0")
     finally:
         page.close()
+
+
+def test_filling_and_replacing_cards_does_not_search_the_document(qapp, tray, fake_mw):
+    """Finding a card's node must not cost more on a larger page: a selector
+    run on the document visits every node, once per card."""
+    cids = fake_mw.col._test_cids
+    filled = [cids["apple"], cids["banana"], cids["elder"]]
+    placeholders = "document.querySelectorAll('.card-placeholder[data-lazy]').length"
+    page = DomPage(tray._web.page_html, connected=False)
+    try:
+        page.wait_loaded()
+        before = page.run_js(placeholders)
+        tray._web.evals.clear()
+        tray._on_bridge_cmd("lazy_load:" + ",".join(str(c) for c in filled))
+        fill = tray._web.evals_matching("fillCards(")[0]
+        tray._on_bridge_cmd(f"bulk:suspend:{filled[0]}")
+        replace = tray._web.evals_matching(f"replaceCard({filled[0]}")[0]
+        searches = page.run_js(
+            """(function() {
+                var searches = [];
+                var real = {};
+                ['querySelector', 'querySelectorAll'].forEach(function(name) {
+                    real[name] = Document.prototype[name];
+                    Document.prototype[name] = function(selector) {
+                        searches.push(selector);
+                        return real[name].apply(this, arguments);
+                    };
+                });
+                %s; %s;
+                Object.assign(Document.prototype, real);
+                return searches;
+            })()""" % (fill, replace)
+        )
+        assert page.run_js(placeholders) == before - len(filled)
+        assert page.run_js(
+            f"document.querySelectorAll('.card-frame.suspended[data-cid=\"{filled[0]}\"]').length"
+        ) == 1
+        assert searches == []
+    finally:
+        page.close()

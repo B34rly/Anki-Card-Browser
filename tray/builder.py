@@ -256,7 +256,7 @@ class PageBuilder:
         cls = frame_classes(state, suspended, buried, "card-placeholder")
         badge = build_state_badge(state, countdown)
         return (
-            f'<div class="{cls}" data-lazy="{lazy_key}"{extra_attrs}>'
+            f'<div class="{cls}" id="lazy-{lazy_key}" data-lazy="{lazy_key}"{extra_attrs}>'
             f'  {badge}'
             f'  <div class="placeholder-inner">{inner}</div>'
             f'</div>'

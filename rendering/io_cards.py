@@ -85,7 +85,7 @@ def build_io_card_html(
     tag_strip = build_tag_strip(tags or [])
 
     return (
-        f'<div class="{cls}" data-cid="{menu_id}" draggable="true" onclick="expandCard(this)">'
+        f'<div class="{cls}" id="card-{menu_id}" data-cid="{menu_id}" draggable="true" onclick="expandCard(this)">'
         f'  <div class="card-top-bar">'
         f'    {flag_html}'
         f'    {badge}'
