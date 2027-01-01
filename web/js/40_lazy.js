@@ -1,6 +1,7 @@
 /* ── Lazy loading via IntersectionObserver ── */
 var _lazyPending = new Set();
 var _lazySentAt = {};  /* key → epoch-ms of last request (rescue dedup) */
+var _lazyAsked = new Set();  /* placeholders asked for and not yet seen gone */
 var _lazyTimer = null;
 var _lazyObserver = new IntersectionObserver(function(entries) {
     entries.forEach(function(entry) {
@@ -8,6 +9,7 @@ var _lazyObserver = new IntersectionObserver(function(entries) {
             var el = entry.target;
             var key = el.getAttribute('data-lazy');
             if (key) _lazyPending.add(key);
+            _lazyAsked.add(el);
             _lazyObserver.unobserve(el);
         }
     });
@@ -37,19 +39,22 @@ function _flushLazy() {
     }
 }
 
-/* Safety net: re-queue any placeholder still unfilled near the viewport.
-   A lazy_load request or its fillCards response can be lost when a re-render
-   races the bridge (e.g. typing in the search box replaces the page while a
-   batch is in flight); without this sweep those cards stayed blank until a
-   manual refresh. Collapsed sections are skipped — their contents are clipped,
-   not visible. Requests are idempotent, so a duplicate is harmless. */
+/* Safety net: re-queue any placeholder that was asked for and is still
+   unfilled near the viewport. A lazy_load request or its fillCards response
+   can be lost when a re-render races the bridge (e.g. typing in the search box
+   replaces the page while a batch is in flight); without this sweep those
+   cards stayed blank until a manual refresh. Only the placeholders the
+   observer asked for can have lost a request, so the sweep looks at those and
+   not at every placeholder of the page. Collapsed sections are skipped — their
+   contents are clipped, not visible. Requests are idempotent, so a duplicate
+   is harmless. */
 setInterval(function() {
     if (typeof pycmd !== 'function') return;
-    var placeholders = document.querySelectorAll('.card-placeholder[data-lazy]');
-    if (placeholders.length === 0) return;  /* nothing left to rescue */
     var queued = false;
     var now = Date.now();
-    placeholders.forEach(function(el) {
+    _lazyAsked.forEach(function(el) {
+        /* Filled, removed, or gone with a rebuilt section. */
+        if (!el.isConnected) { _lazyAsked.delete(el); return; }
         if (el.closest('.deck-body.collapsed')) return;
         var key = el.getAttribute('data-lazy');
         /* A recent request may legitimately still be in flight — don't

@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from conftest import addon_module
-from webview_harness import DomPage
+from webview_harness import DomPage, spin
 
 builder_mod = addon_module("tray.builder")
 
@@ -57,6 +57,72 @@ def test_lazy_load_survives_late_bridge(qapp, tray, fake_mw, filtered_page_html)
         page.pump_bridge(tray)
         assert page.run_js("document.querySelectorAll('.card-placeholder[data-lazy]').length") == 0
         assert page.run_js("document.body.textContent.indexOf('banana bread') >= 0")
+    finally:
+        page.close()
+
+
+def _lazy_requests(page) -> list[str]:
+    return [c for c in page.drain_pycmds() if c.startswith("lazy_load:")]
+
+
+def _age_requests(page) -> None:
+    """Move the page's clock past the time a request may take to be answered."""
+    page.run_js(
+        "(function() { var real = Date.now;"
+        " Date.now = function() { return real() + 6000; }; })(); true"
+    )
+
+
+def test_request_without_an_answer_is_sent_again(qapp, tray, fake_mw, filtered_page_html):
+    """The rescue sweep: a card asked for and never filled is asked for again,
+    once its request is too old to still be on its way."""
+    page = DomPage(filtered_page_html, connected=True)
+    try:
+        page.wait_loaded()
+        spin(300)
+        first = _lazy_requests(page)
+        assert len(first) == 1
+        spin(1800)  # at least one sweep
+        assert _lazy_requests(page) == []
+        _age_requests(page)
+        spin(1800)
+        assert _lazy_requests(page) == first
+    finally:
+        page.close()
+
+
+def test_filled_card_is_not_asked_for_again(qapp, tray, fake_mw, filtered_page_html):
+    page = DomPage(filtered_page_html, connected=True)
+    try:
+        page.wait_loaded()
+        assert len([c for c in page.pump_bridge(tray) if c.startswith("lazy_load:")]) == 1
+        assert page.run_js("document.querySelectorAll('.card-placeholder[data-lazy]').length") == 0
+        _age_requests(page)
+        spin(1800)  # at least one sweep
+        assert _lazy_requests(page) == []
+    finally:
+        page.close()
+
+
+def test_rescue_sweep_does_not_search_the_document(qapp, tray, fake_mw):
+    """The sweep runs every 1.5 s for as long as the page is open: it must not
+    visit every node of the page each time."""
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        page.pump_bridge(tray)
+        page.run_js(
+            """window._searches = [];
+            ['querySelector', 'querySelectorAll'].forEach(function(name) {
+                var real = Document.prototype[name];
+                Document.prototype[name] = function(selector) {
+                    _searches.push(selector);
+                    return real.apply(this, arguments);
+                };
+            }); true"""
+        )
+        spin(3200)  # two sweeps
+        assert page.run_js("_searches") == []
     finally:
         page.close()
 

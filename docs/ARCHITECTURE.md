@@ -1026,8 +1026,10 @@ apps) are additionally refused by the page's own dragover/drop handlers
   full HTML is built only when a placeholder scrolls within 400 px of the viewport,
   in batches of up to 20. Two hardening layers keep placeholders from sticking:
   the flush retries while the `pycmd` bridge is still connecting, and a 1.5 s
-  sweep re-queues any still-unfilled placeholder near the viewport (covers
-  requests lost to a re-render racing the bridge).
+  sweep re-queues any placeholder that was asked for and is still unfilled
+  near the viewport (covers requests lost to a re-render racing the bridge).
+  It goes through the placeholders the observer asked for, not through the
+  page, so a sweep costs the same at any deck size.
 - **One stylesheet per notetype** — a card's HTML does not carry its notetype's
   CSS; the page holds each sheet once (see *Card stylesheets*). With a copy in
   every card, a fill of 20 cards made the page parse and apply 20 sheets.
