@@ -13,6 +13,7 @@ from aqt import mw
 from aqt.qt import QTreeWidget, QTreeWidgetItem, Qt
 
 from ..core.sidebar_searches import SearchRow
+from .rows import not_draggable
 
 _SEARCH_ROLE = Qt.ItemDataRole.UserRole + 3
 
@@ -36,6 +37,7 @@ class SearchSection:
         self._read_rows = read_rows
         self._root_search = root_search
         self._root = QTreeWidgetItem(tree, [title])
+        not_draggable(self._root)
         self._set_loaded(False)
         self._expanded: set[str] = set()  # labels of the open rows below the root
 
@@ -92,6 +94,7 @@ def _items(rows) -> list[QTreeWidgetItem]:
     items = []
     for row in rows:
         item = QTreeWidgetItem([row.label])
+        not_draggable(item)
         item.setData(0, _SEARCH_ROLE, row.search)
         item.addChildren(_items(row.children))
         items.append(item)

@@ -2,12 +2,15 @@
 card tray's header menus.
 
 Each prompt/confirm helper returns True when the collection actually changed,
-so the caller knows to refresh its views.
+so the caller knows to refresh its views. reparent_deck instead runs as a
+CollectionOp: it lands on Anki's undo stack and fires operation_did_execute,
+which is what refreshes the views.
 """
 from __future__ import annotations
 
 from anki.decks import DeckId
 from aqt import mw, dialogs
+from aqt.operations import CollectionOp
 from aqt.qt import QInputDialog, QMessageBox
 
 
@@ -98,3 +101,24 @@ def confirm_delete_deck(parent, deck_id: int) -> bool:
         return False
     col.decks.remove([DeckId(deck_id)])
     return True
+
+
+def reparent_deck(parent, deck_id: int, new_parent_id: int, notify) -> None:
+    """Move *deck_id*, with its subdecks, under *new_parent_id* (0 = top level).
+
+    *notify* is given a short message for the user when the move is done. It
+    names the deck as it is afterwards: Anki renames a deck that lands beside
+    one of the same name.
+    """
+    def moved(out) -> None:
+        if not out.count:
+            notify("The deck stayed where it was")
+            return
+        notify(f'Moved the deck: it is now "{mw.col.decks.name(DeckId(deck_id))}"')
+
+    CollectionOp(
+        parent,
+        lambda col: col.decks.reparent(
+            deck_ids=[DeckId(deck_id)], new_parent=DeckId(new_parent_id)
+        ),
+    ).success(moved).run_in_background()

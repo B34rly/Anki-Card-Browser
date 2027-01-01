@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from anki.collection import SearchNode
 
-_SEPARATOR = "::"
+SEPARATOR = "::"
 
 
 @dataclass(frozen=True)
@@ -30,7 +30,7 @@ class TagNode:
         return bool(self._tails)
 
     def children(self) -> list[TagNode]:
-        return _split_level(self._tails, self.full_name + _SEPARATOR)
+        return _split_level(self._tails, self.full_name + SEPARATOR)
 
 
 def tag_roots(col) -> list[TagNode]:
@@ -47,7 +47,7 @@ def _split_level(names: Iterable[str], prefix: str) -> list[TagNode]:
     spelling: dict[str, str] = {}
     tails: dict[str, list[str]] = {}
     for name in names:
-        head, _, tail = name.partition(_SEPARATOR)
+        head, _, tail = name.partition(SEPARATOR)
         key = head.casefold()
         if key not in spelling:
             spelling[key] = head
