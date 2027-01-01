@@ -155,8 +155,11 @@ unit-test directly.
 - `tag_search` / `untagged_search` / `any_tag_search` — the Anki search
   strings the sidebar's tag rows stand for, built by `col.build_search_string`
   so escaping is Anki's.
-- `TagNode.has_match_below(needle)` — whether the sidebar filter matches the
-  name of a tag below the node, without splitting the levels in between.
+- For the sidebar filter: `matching_roots(col, needle)` and
+  `TagNode.matching_children(needle)` give a level's tags that match or have
+  a match below; below a tag that does not match itself only the paths to a
+  match are kept, so the paths without one are never split.
+  `TagNode.has_match_below(needle)` says whether a level below holds a match.
 
 **`name_filter.py`** — the sidebar filter's rule, one for every section and
 Anki's: `name_matches(name, needle)` is true when the typed text, case
@@ -358,10 +361,11 @@ row counts as a row: typing "tags" shows the whole Tags section, closed.
 **`tag_filter.py`** — the same rule for the Tags section, whose rows do not
 exist until their level is opened. `fill_filtered()` adds the rows of one
 level that are let through and opens the levels below that hold a match,
-nearest the top first, until 2,000 rows have been made that way; the levels
-after that stay closed with their matches inside, and are built the same way
-when the user opens them. Nothing is left out, and a one-letter filter on
-52,500 tags (nearly all match) stays under 100 ms.
+nearest the top first, until 2,000 rows have been made that way (rows the
+filter hides are not made and do not count); the levels after that stay
+closed with their matches inside, and are built the same way when the user
+opens them. Nothing is left out. At 52,500 tags a one-letter filter that
+nearly every tag matches takes about 100 ms, a five-letter one about 40 ms.
 
 Each section keeps the filter's text while it is on (`_needle`): a rebuild
 (`populate`, `refresh`) applies it to the new rows, what the user opens and

@@ -39,10 +39,27 @@ class TagNode:
         ``name_filter.name_matches`` has it)."""
         return any(_path_matches(tail, needle) for tail in self._tails)
 
+    def matching_children(self, needle: str) -> list[TagNode]:
+        """The children whose name matches *needle* or that have such a tag
+        below them. Below one that does not match itself, only the tags that
+        lead to a match are kept."""
+        return _matching_level(self._tails, self.full_name + SEPARATOR, needle)
+
 
 def tag_roots(col) -> list[TagNode]:
     """The top-level tags of *col*, in Anki's order (by name, case ignored)."""
     return _split_level(col.tags.all(), "")
+
+
+def matching_roots(col, needle: str) -> list[TagNode]:
+    """The top-level tags of *col* for a filter: see ``matching_children``."""
+    return _matching_level(col.tags.all(), "", needle)
+
+
+def _matching_level(names: Iterable[str], prefix: str, needle: str) -> list[TagNode]:
+    # A path with a matching part belongs to a node that matches or to one
+    # with a match below, so the paths without one need not be split at all.
+    return _split_level([n for n in names if _path_matches(n, needle)], prefix)
 
 
 def _split_level(names: Iterable[str], prefix: str) -> list[TagNode]:

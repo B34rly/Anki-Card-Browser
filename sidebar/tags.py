@@ -18,12 +18,13 @@ from ..core.tag_tree import (
     SEPARATOR,
     TagNode,
     any_tag_search,
+    matching_roots,
     tag_roots,
     tag_search,
     untagged_search,
 )
 from .rows import not_draggable
-from .tag_filter import fill_filtered
+from .tag_filter import fill_filtered, let_through
 from .tag_ops import confirm_delete_tag, prompt_rename_tag, reparent_tag
 
 # What a row of this section is: a TagNode, or one of the two markers below.
@@ -84,7 +85,10 @@ class TagSection:
             return False
         if self._needle:
             if expanded and isinstance(row, TagNode) and item.childCount() == 0:
-                self._fill_filtered(item, row.children(), self._under_match(item))
+                under_match = self._under_match(item)
+                self._fill_filtered(
+                    item, let_through(row, self._needle, under_match), under_match
+                )
         elif isinstance(row, TagNode):
             if expanded:
                 self._expanded.add(row.full_name)
@@ -161,7 +165,8 @@ class TagSection:
         found = name_matches("Untagged", self._needle)
         if section_matches or found:
             self._root.addChild(self._untagged_row())
-        if self._fill_filtered(self._root, tag_roots(col), section_matches):
+        roots = tag_roots(col) if section_matches else matching_roots(col, self._needle)
+        if self._fill_filtered(self._root, roots, section_matches):
             found = True
         self._root.setHidden(not (section_matches or found))
         self._tree.blockSignals(True)

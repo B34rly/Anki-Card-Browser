@@ -49,3 +49,18 @@ def test_a_filter_matches_within_one_part_of_a_tag_path(col):
     assert not top.has_match_below("way:")
     (mid,) = top.children()
     assert mid.has_match_below("leaf") and not mid.has_match_below("mid")
+
+
+def test_the_levels_of_a_filter_hold_the_matches_and_what_leads_to_them(col):
+    for tag in ("fruit::citrus::lemon", "fruit::stone::plum", "veg::leek", "lemonade"):
+        add_basic_note(col, "Default", tag, "b", tags=[tag])
+    roots = tag_tree.matching_roots(col, "lemon")
+    assert [n.full_name for n in roots] == ["fruit", "lemonade"]
+    (fruit, _lemonade) = roots
+    # Below a tag that does not match itself, only the way to the match.
+    assert _ours(fruit.matching_children("lemon")) == [("citrus", [("lemon", [])])]
+    # A tag that matches keeps everything below it.
+    (citrus,) = tag_tree.matching_roots(col, "fru")[0].matching_children("citr")
+    assert _ours([citrus]) == [("citrus", [("lemon", [])])]
+    (whole,) = tag_tree.matching_roots(col, "fru")
+    assert _ours(whole.children()) == [("citrus", [("lemon", [])]), ("stone", [("plum", [])])]

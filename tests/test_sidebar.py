@@ -1254,6 +1254,20 @@ def test_a_filter_with_many_matches_opens_only_so_many_tag_rows_itself(
     assert _on_show(w)[-3:] == ["  r", "    zqa", "    zqb"]
 
 
+def test_the_tags_a_filter_hides_do_not_count_toward_what_it_opens(
+    qapp, fake_mw, monkeypatch
+):
+    """One match deep under a tag with many children is opened all the way."""
+    col = fake_mw.col
+    for i in range(6):
+        add_basic_note(col, "Parent", f"n{i}", "", tags=[f"big::n{i}"])
+    add_basic_note(col, "Parent", "t", "", tags=["big::deep::zqtarget"])
+    monkeypatch.setattr(addon_module("sidebar.tag_filter"), "_AUTO_OPEN_ROWS", 3)
+    w = _make_tree(fake_mw)
+    w.filter("zqt")
+    assert _on_show(w) == ["Tags", "  big", "    deep", "      zqtarget"]
+
+
 def test_a_filter_that_matches_nothing_shows_nothing(qapp, fake_mw):
     w = _filter_tree(fake_mw)
     w.filter("zzz")
