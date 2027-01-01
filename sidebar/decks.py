@@ -9,6 +9,7 @@ from __future__ import annotations
 from aqt import mw
 from aqt.qt import QMenu, QTreeWidget, QTreeWidgetItem, QWidget, Qt
 
+from ..core.sidebar_searches import deck_search
 from ..decks.ops import (
     confirm_delete_deck,
     open_add_cards,
@@ -65,6 +66,13 @@ class DeckSection:
 
     def full_name(self, item: QTreeWidgetItem) -> str:
         return item.data(0, _FULL_NAME_ROLE)
+
+    def search_for(self, item: QTreeWidgetItem) -> str | None:
+        """The Anki search for the deck *item* stands for; None if it is none."""
+        col = getattr(mw, "col", None)
+        if col is None or self.deck_id(item) is None:
+            return None
+        return deck_search(col, self.full_name(item))
 
     def row_for(
         self, deck_id: int, root: QTreeWidgetItem | None = None

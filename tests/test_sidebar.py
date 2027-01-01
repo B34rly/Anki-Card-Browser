@@ -215,7 +215,7 @@ def test_only_tags_with_child_tags_can_be_opened(qapp, fake_mw):
 
 def _clicked_search(w, *labels) -> list[str]:
     seen: list[str] = []
-    w.search_requested.connect(seen.append)
+    w.search_requested.connect(lambda search, _join, _negate: seen.append(search))
     click_sidebar_row(w, sidebar_row(w, *labels))
     return seen
 
@@ -424,3 +424,55 @@ def test_refresh_rereads_an_open_note_types_section(qapp, fake_mw):
     assert sidebar_row(w, "Note Types", "Basic").isExpanded()
     assert not sidebar_row(w, "Note Types", "Cloze").isExpanded()
     assert not sidebar_row(w, "Note Types", "Anatomy").isExpanded()
+
+
+# ── Modifier-clicks ──
+
+
+def _clicked_with(w, modifiers, *labels) -> list[tuple]:
+    seen: list[tuple] = []
+    w.search_requested.connect(lambda *args: seen.append(args))
+    click_sidebar_row(w, sidebar_row(w, *labels), modifiers)
+    return seen
+
+
+def test_modifier_keys_ask_for_ankis_joins(qapp, fake_mw):
+    from aqt.qt import Qt
+
+    Join = addon_module("core.search").Join
+    mod = Qt.KeyboardModifier
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+
+    def asked(modifiers) -> tuple:
+        return _clicked_with(w, modifiers, "Tags", "baking")[-1]
+
+    assert asked(None) == ("tag:baking", Join.REPLACE, False)
+    assert asked(mod.ControlModifier) == ("tag:baking", Join.AND, False)
+    assert asked(mod.ShiftModifier) == ("tag:baking", Join.OR, False)
+    assert asked(mod.ControlModifier | mod.ShiftModifier) == (
+        "tag:baking", Join.SAME_KIND, False,
+    )
+    assert asked(mod.AltModifier) == ("tag:baking", Join.REPLACE, True)
+    assert asked(mod.ControlModifier | mod.AltModifier) == (
+        "tag:baking", Join.AND, True,
+    )
+
+
+def test_a_modifier_click_on_a_deck_row_searches_the_deck_instead_of_jumping(
+    qapp, fake_mw
+):
+    from aqt.qt import Qt
+
+    Join = addon_module("core.search").Join
+    w = _make_tree(fake_mw)
+    jumps: list[str] = []
+    w.deck_selected.connect(lambda _did, name: jumps.append(name))
+
+    seen = _clicked_with(w, Qt.KeyboardModifier.ControlModifier, "Decks", "Alpha")
+    assert seen == [("deck:Parent::Alpha", Join.AND, False)]
+    assert jumps == []
+
+    click_sidebar_row(w, sidebar_row(w, "Decks", "Alpha"))  # a plain click jumps
+    assert jumps == ["Parent::Alpha"]
+    assert len(seen) == 1

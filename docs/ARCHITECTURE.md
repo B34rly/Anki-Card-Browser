@@ -24,7 +24,7 @@ card-browser/
 ├── __init__.py             Entry point — adds the "Cards" toolbar button; clears caches on collection load
 ├── core/                   Collection data + domain logic — no Qt, no HTML
 │   ├── card_data.py          Bulk SQL, tag queries, IO notetype detection, IO HTML parsing
-│   ├── search.py             Card search through Anki's engine — deck scope, Anki's error messages, terms to highlight
+│   ├── search.py             Card search through Anki's engine — deck scope, Anki's error messages, joining searches, terms to highlight
 │   ├── card_state.py         Card state classification — new/learn/review, countdown, filter/sort
 │   ├── note_grouping.py      Note-level grouping + state summaries for notes display mode
 │   ├── tag_tree.py           The collection's tags as a tree split one level at a time + the search a tag stands for
@@ -242,7 +242,13 @@ card drops to the section that owns the row.
 - A deck click emits `deck_selected(deck_id, full_name)`; a click on a row
   that stands for a search (a tag, a flag, a card state, a note type, a saved
   search, and the **Flags**, **Note Types** and **Tags** rows themselves)
-  emits `search_requested(query)` with an Anki search string.
+  emits `search_requested(query, join, negate)`: the row's Anki search
+  string and what the modifier keys held during the click ask for, with
+  Anki's meanings. No key: replace the search. Ctrl: `Join.AND`. Shift:
+  `Join.OR`. Ctrl+Shift: `Join.SAME_KIND` (replace the terms of the same
+  kind). Alt: negate the row's search, alone or with any of the others.
+- A deck row jumps on a plain click. With a modifier held it is a search row
+  like the others, standing for `deck:<full name>`.
 - `refresh_searches(saved_searches)` rebuilds the search sections other than
   Tags. The saved searches are handed in (their store lives in
   `viewer/searches.py`); the rest is read from the collection.
@@ -527,9 +533,8 @@ toggle; the rest of its behaviour lives in three mixins (`filtering.py`,
 
 It wires signals between components: clicking a sidebar deck scrolls the tray;
 clicking a sidebar search row (tag, flag, card state, note type, saved search)
-puts its search in the card-search box and applies it
-(`FilteringMixin.set_search_query`, the same entry the saved-search menu
-uses); a deck change, a refresh and closing the saved-search menu rebuild the
+puts its search in the card-search box, joined to what is there if a modifier
+key is held, and applies it (`FilteringMixin.join_search`); a deck change, a refresh and closing the saved-search menu rebuild the
 sidebar's search rows (`_refresh_sidebar_searches`); scrolling the tray highlights the sidebar; creating/deleting subdecks
 refreshes both; the tray's `tags_changed` refreshes the sidebar's Tags section.
 
@@ -942,12 +947,15 @@ markup in fields. Nothing is matched in Python.
   are a reading aid, not a record of what Anki matched.
 - **From code**: `FilteringMixin.set_search_query(query)` is the one entry
   point for "show the cards matching this Anki query in the current view". It
-  puts the query in the box and applies it at once; the saved-search menu and
-  the sidebar's rows (`search_requested`) use it, and so should anything else
-  that searches.
-  `current_search()` returns the box's text, for combining a new term with it
-  through `col.join_searches` / `col.replace_in_search_node` as Anki's sidebar
-  does.
+  puts the query in the box and applies it at once; the saved-search menu
+  uses it, and so should anything else that searches.
+  `FilteringMixin.join_search(query, join, negate)` is the same for a query
+  that is to be joined to the one in the box, and is what the sidebar's rows
+  (`search_requested`) call. `core/search.py::combine_searches` works out the
+  result with `col.join_searches` / `col.replace_in_search_node`, as Anki's
+  sidebar does; if Anki rejects it (the box holds a query it cannot parse)
+  the box and the results stay, and the message is shown as for an entered
+  query.
 - **Cost** at 35,000 cards in one deck (Anki 25.09, `tests/synthetic_deck.py`):
   a plain word 115 ms, a negated word 128 ms, `re:` 96 ms, `is:due` 6 ms,
   `tag:` 288 ms. The search runs on the UI thread once per applied change,

@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from aqt.qt import (
+    QApplication,
     QWidget,
     QVBoxLayout,
     QTreeWidget,
@@ -19,6 +20,7 @@ from aqt.qt import (
     pyqtSignal,
 )
 
+from ..core.search import Join
 from ..core.sidebar_searches import (
     any_flag_search,
     any_notetype_search,
@@ -86,19 +88,40 @@ class _DropTreeWidget(QTreeWidget):
         self._owner.cards_dropped.emit(deck_id, cids)
 
 
+def _join_asked_for(modifiers) -> tuple[Join, bool]:
+    """Anki's meaning of the modifier keys held during a click."""
+    ctrl = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
+    shift = bool(modifiers & Qt.KeyboardModifier.ShiftModifier)
+    negate = bool(modifiers & Qt.KeyboardModifier.AltModifier)
+    if ctrl and shift:
+        return Join.SAME_KIND, negate
+    if ctrl:
+        return Join.AND, negate
+    if shift:
+        return Join.OR, negate
+    return Join.REPLACE, negate
+
+
 class SidebarTree(QWidget):
     """The sidebar tree: Anki's sections, with the subdecks under Decks.
 
     Emits `deck_selected` when a deck is clicked and `search_requested` when
-    a row that stands for a search is.
+    a row that stands for a search is. A click with a modifier key held asks
+    for the row's search to be joined to the current one, as in Anki: Ctrl
+    narrows (AND), Shift widens (OR), Ctrl+Shift replaces the terms of the
+    same kind, and Alt negates the row's search in any of these. Held over a
+    deck row, a modifier makes the click a search for that deck instead of a
+    jump to it.
     """
 
     # Emits (deck_id, full_deck_name) when the user clicks a deck
     # Use 'object' for deck_id — Anki IDs are 64-bit and overflow C++ int
     deck_selected = pyqtSignal(object, str)
 
-    # Emits the Anki search string of a clicked row (a tag, a flag, …)
-    search_requested = pyqtSignal(str)
+    # Emits (search, join, negate) for a clicked row (a tag, a flag, …): its
+    # Anki search string, the core.search.Join the modifier keys ask for, and
+    # whether they ask for the search to be negated
+    search_requested = pyqtSignal(str, object, bool)
 
     # Emits when a subdeck is created via the context menu
     subdeck_created = pyqtSignal()
@@ -225,13 +248,14 @@ class SidebarTree(QWidget):
             self._decks.expansion_changed(item, expanded)
 
     def _on_item_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
+        join, negate = _join_asked_for(QApplication.keyboardModifiers())
         deck_id = self.deck_id_of(item)
-        if deck_id is not None:
+        if deck_id is not None and join is Join.REPLACE and not negate:
             self.deck_selected.emit(deck_id, self._decks.full_name(item))
             return
-        for section in self._search_sections:
+        for section in (self._decks, *self._search_sections):
             if search := section.search_for(item):
-                self.search_requested.emit(search)
+                self.search_requested.emit(search, join, negate)
                 return
 
     def _on_context_menu(self, pos) -> None:

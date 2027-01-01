@@ -216,8 +216,8 @@ def sidebar_labels(item) -> list[str]:
     return [item.child(i).text(0) for i in range(item.childCount())]
 
 
-def click_sidebar_row(sidebar, item) -> None:
-    """A real left click on *item*'s label; the tree must be laid out."""
+def click_sidebar_row(sidebar, item, modifiers=None) -> None:
+    """A real left click on *item*'s label, with *modifiers* held if given."""
     from aqt.qt import Qt
     from PyQt6.QtTest import QTest
 
@@ -228,7 +228,8 @@ def click_sidebar_row(sidebar, item) -> None:
     rect = tree.visualItemRect(item)
     assert rect.isValid(), f"row {item.text(0)!r} is not visible"
     QTest.mouseClick(
-        tree.viewport(), Qt.MouseButton.LeftButton, pos=rect.center()
+        tree.viewport(), Qt.MouseButton.LeftButton,
+        modifiers or Qt.KeyboardModifier.NoModifier, rect.center(),
     )
 
 

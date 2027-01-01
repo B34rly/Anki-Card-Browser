@@ -11,6 +11,7 @@ from __future__ import annotations
 from aqt import mw
 from aqt.qt import Qt
 
+from ..core.search import InvalidSearch, Join, combine_searches
 from .filter_bar import (
     FLAG_NAMES,
     _silent_reset_combo,
@@ -113,6 +114,25 @@ class FilteringMixin:
         """
         self._card_search.setText(query)
         self._apply_filters()
+
+    def join_search(self, query: str, join: Join, negate: bool = False) -> None:
+        """Join Anki search *query* to the one in the box and show the result.
+
+        If Anki rejects the combination (the box holds a query it cannot
+        parse), nothing changes and its message is shown as for a query
+        entered in the box.
+        """
+        if mw.col is None:
+            return
+        try:
+            combined = combine_searches(
+                mw.col, self.current_search(), query, join, negate
+            )
+        except InvalidSearch as err:
+            self._on_search_failed(str(err))
+            self.tray.show_toast(str(err))
+            return
+        self.set_search_query(combined)
 
     def _on_match_count(self, visible: int, total: int, filtered: bool) -> None:
         """Show "N matches" beside the box while any filter is active."""

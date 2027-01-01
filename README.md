@@ -48,7 +48,11 @@ other add-ons show up automatically without a full reload.
   **Saved Searches**, **Today** (due, added, edited, studied…), **Flags**,
   **Card State**, **Note Types** (with their card types and fields), and
   **Tags**, every tag in the collection as a tree (a tag includes the tags
-  beneath it; **Untagged** shows the cards with none).
+  beneath it; **Untagged** shows the cards with none). As in Anki,
+  **Ctrl**-click narrows the current search by the row, **Shift**-click
+  widens it, **Alt**-click excludes the row, and **Ctrl+Shift**-click swaps
+  it for the term of the same kind; with a modifier held, a deck row works
+  as a search term too.
 
 **Edit and act on cards, without leaving**
 
