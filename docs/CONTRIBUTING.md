@@ -82,7 +82,8 @@ Responsibilities*.
 |----------------------------------------|-------------------------------------|
 | Change card visual styling             | `web/tray.css`                      |
 | Change webview interactions/behavior   | `web/js/*.js`                       |
-| Change card state logic or colors      | `core/card_state.py`                |
+| Change card state logic                | `core/card_state.py`                |
+| Change state colors or the state badge | `tray/theme.py`, `rendering/state_badge.py` |
 | Change how cards are rendered as HTML  | `rendering/frames.py` / `io_cards.py` / `notes.py` |
 | Change the detail overlay              | `rendering/detail.py`, `tray/details.py`, `tray/detail_overlay.py` |
 | Change note grouping / summaries       | `core/note_grouping.py`             |
@@ -134,7 +135,8 @@ Responsibilities*.
 2. Add it to `STATE_PRIORITY`.
 3. Add CSS (`.card-frame.state-xxx` and `.state-xxx .card-state-badge`) in
    `web/tray.css`.
-4. Add color variables in `get_state_colors()`.
+4. Add color variables in `get_state_colors()` (`tray/theme.py`), and a badge
+   icon in `rendering/state_badge.py` if the state needs its own.
 
 ## Conventions
 

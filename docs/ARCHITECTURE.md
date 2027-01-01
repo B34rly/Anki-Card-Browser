@@ -24,7 +24,7 @@ card-browser/
 ├── __init__.py             Entry point — adds the "Cards" toolbar button; clears caches on collection load
 ├── core/                   Collection data + domain logic — no Qt, no HTML
 │   ├── card_data.py          Bulk SQL, content/tag/search queries, IO notetype detection, IO HTML parsing
-│   ├── card_state.py         Card state classification — new/learn/review, countdown, colours, filter/sort
+│   ├── card_state.py         Card state classification — new/learn/review, countdown, filter/sort
 │   └── note_grouping.py      Note-level grouping + state summaries for notes display mode
 ├── rendering/              Pure HTML builders — no Qt, no collection mutation
 │   ├── frames.py              Card frame chrome, flag/tag/menu HTML, deck-path labels, build_selection_bar
@@ -33,6 +33,7 @@ card-browser/
 │   ├── detail.py              Detail-overlay markup: Q/A toggle, action bar, chrome + stats
 │   ├── table.py               Flat triage table: one metadata-only row per card
 │   ├── sanitize.py            Scrubs card display HTML of executable vectors (event handlers, script/iframe)
+│   ├── state_badge.py         The state badge (icon + countdown) shown in a card's corner
 │   └── __init__.py            Re-exports the public builder surface (`from ..rendering import …`)
 ├── decks/                  The deck side of the browser
 │   ├── data.py                Pure data helpers over col.decks — deck tree queries
@@ -51,6 +52,7 @@ card-browser/
 │   ├── actions.py              Card mutations + prompt dialogs (scheduling, tags, change-deck, delete)
 │   ├── filters.py              FilterState + compute_allowed / order_cids
 │   ├── sync.py                 ChangeTracker — membership snapshot + mod-time watermark
+│   ├── theme.py                State colours from Anki's theme, as CSS variables for the page
 │   ├── assets.py               Loads web/tray.css and the concatenated web/js/*.js
 │   └── webview.py              TrayWebView — drag-source gating
 ├── viewer/                 The outer widget + host modes
@@ -91,13 +93,11 @@ unit-test directly.
   `"review-soon"`, `"review-mid"`, `"review-later"`, or `""`. `today` is required
   (`col.sched.today`).
 - `card_countdown_from_meta(meta, today)` → human-readable countdown.
-- `build_state_badge(state, countdown)` → badge HTML.
-- `get_state_colors()` → CSS custom-property values from Anki's theme.
 - `group_flag(flag_values)` → the flag shared by every card in a group, or 0 when
   they disagree (used by IO/note-group rendering and the detail overlay).
 - `filter_cards_by_states` / `filter_cards_by_criteria` → matching card-ID sets.
 - `sort_cards(card_ids, meta, today, sort_key, reverse)` → sorted IDs (10 modes).
-- `STATE_ICONS` / `STATE_PRIORITY` / `FILTER_CHIP_STATES`.
+- `STATE_PRIORITY` / `FILTER_CHIP_STATES`.
 
 **`card_data.py`** (data access)
 - `get_cards_metadata(col, card_ids)` — one chunked SQL join fetching
@@ -130,6 +130,9 @@ Split by shape (frames = base card chrome, io_cards = Image Occlusion, notes =
 field tables/note groups, detail = the inspector overlay); `rendering/__init__.py`
 re-exports the full public surface so consumers just `from ..rendering import
 <builder>`.
+
+**`state_badge.py`** — `build_state_badge(state, countdown)` → the badge HTML
+shown in a card's corner, and its `STATE_ICONS`.
 
 **`frames.py`**
 - `render_normal_card(col, cid)` — full single-card frame.
@@ -371,6 +374,9 @@ criteria, once over the whole subtree) and `order_cids` (per-section sort).
 - `consume_modified(col, tree_deck_ids)` — in-tree cards/notes modified since the
   last sweep (scoped via the indexed `cards.did` column), then advances the
   watermark.
+
+**`theme.py`** — `get_state_colors()` → CSS custom-property values for the state
+colours, read from Anki's theme and injected into each page render.
 
 **`assets.py`** — `tray_css()` / `tray_js()`, `lru_cache`'d reads of `web/tray.css`
 and the concatenated, sorted `web/js/*.js` files. The JS lives as real files

@@ -33,11 +33,11 @@ from ..rendering import (
     render_normal_card,
     sanitize_card_html,
 )
-from ..core.card_state import get_state_colors
 from . import builder as builder_mod
 from .assets import tray_css, tray_js
 from .builder import RenderContext
 from .filters import compute_allowed, order_cids
+from .theme import get_state_colors
 
 
 class RenderMixin:

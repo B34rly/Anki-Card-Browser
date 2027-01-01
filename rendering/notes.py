@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from html import escape as _esc
 
-from ..core.card_state import build_state_badge
 from .sanitize import sanitize_card_html
+from .state_badge import build_state_badge
 from .frames import (
     build_card_menu,
     build_flag_indicator,

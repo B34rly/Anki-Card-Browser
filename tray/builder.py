@@ -28,6 +28,7 @@ from ..core.card_data import (
 )
 from ..rendering import (
     build_io_card_html,
+    build_state_badge,
     icon,
     build_note_card_count,
     build_note_fields_table,
@@ -37,7 +38,6 @@ from ..rendering import (
     render_normal_card,
 )
 from ..core.card_state import (
-    build_state_badge,
     card_countdown_from_meta,
     card_state_from_meta,
     group_flag,

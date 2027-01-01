@@ -13,6 +13,7 @@ from .detail import (
     build_revlog_table,
 )
 from .sanitize import sanitize_card_html
+from .state_badge import build_state_badge
 from .table import TABLE_ROW_LIMIT, build_card_table
 from .frames import (
     FLAG_COLORS,
@@ -40,6 +41,7 @@ __all__ = [
     "TABLE_ROW_LIMIT",
     "icon",
     "sanitize_card_html",
+    "build_state_badge",
     "build_card_menu",
     "build_card_table",
     "build_detail_actions",
