@@ -67,29 +67,18 @@ class RefreshMixin:
 
         Resolves the rendered unit(s) for the note — normal cards, an IO
         group, or a note group — replaces each in place, then updates counts
-        and the title once (not once per card). With active filters, rebuilds
-        the affected section(s) instead. Scroll is preserved throughout.
+        and the title once (not once per card). With active filters the
+        cards go through _refresh_filtered. Scroll is preserved throughout.
         """
         if self._tree_root is None or not cids:
             return
 
+        if self._filters.active:
+            self._refresh_filtered(col, cids)
+            return
+
         decks = get_card_decks(col, list(cids))
         affected_decks = set(decks.values())
-
-        if self._filters.active:
-            # A filtered card may now be included/excluded; rebuild each
-            # affected deck section once.
-            for deck_id in affected_decks:
-                if deck_id == self._tree_root.deck_id or self._deferred:
-                    # Cards in the root deck's own area need a full
-                    # re-render. So does a deferred page: a section that
-                    # lost its last match has to go, and there only the
-                    # section's cards are sent again, not the section.
-                    self._render_deck_tree(emit_tags=False)
-                    return
-                self.refresh_section(deck_id)
-            self._update_title(col)
-            return
 
         # No filters: replace each group this note renders as (a note's cards
         # can span deck sections, producing several groups and/or standalone
@@ -149,14 +138,96 @@ class RefreshMixin:
 
         if not to_refresh:
             return  # the change was outside the rendered tree
-        if len(to_refresh) > 25 or (len(to_refresh) > 1 and self._filters.active):
-            # Bulk change — or several sections to rebuild under active
-            # filters, where per-note refreshes each rebuild a section (or
-            # the whole tree); one render is cheaper and equally correct.
+        if len(to_refresh) > 25:
+            # Bulk change; one render is cheaper and equally correct.
             self.refresh_tree()
+            return
+        if self._filters.active:
+            # One filter pass for all of them.
+            self._refresh_filtered(
+                col, [c for _nid, cids in to_refresh for c in cids]
+            )
             return
         for nid, cids in to_refresh:
             self.refresh_note(col, nid, cids)
+
+    def _refresh_filtered(self, col, cids) -> None:
+        """Bring the page in step with changed *cids* under active filters.
+
+        The filters are run for these cards alone and the answer compared
+        with what the page shows (the tracker's ``shown``). A card that
+        still matches is replaced where it stands and one that no longer
+        matches leaves the page, each as its unit. Three changes are more
+        than an update of single units and rebuild the card's section, or
+        the page where that is the root deck's own cards or a deferred page
+        (which sends a section's cards, not the section):
+
+        - a card that now matches has to appear, at its place in the order;
+        - a group that loses some of its cards is another group;
+        - a section that loses its last match has to go.
+        """
+        known = self._tracker.known_cards
+        shown = self._tracker.shown
+        cids = [c for c in cids if c in known]
+        if not cids:
+            return  # the change was outside the rendered tree
+        meta = get_cards_metadata(col, cids)
+        allowed = self._filter_pass(
+            col, self._tree_root.deck_id, cids, meta, col.sched.today, few=True
+        )
+        if allowed is None:
+            # The search was rejected and dropped: no filter is left.
+            self._render_deck_tree(emit_tags=False)
+            return
+        enters = {c for c in cids if c in allowed and c not in shown}
+        leaves = {c for c in cids if c in shown and c not in allowed}
+        stays = {c for c in cids if c in shown and c in allowed}
+        shown -= leaves
+        shown |= enters
+
+        # What each changed unit becomes: replaced, removed, or neither
+        # because its group changes shape.
+        rebuild = {known[c] for c in enters}
+        replaced: list[int] = []
+        removed: list[tuple[str, int]] = []
+        grouped: set[int] = set()
+        for group_map in (self._builder.io_groups, self._builder.note_groups):
+            for lead, members in group_map.items():
+                gone = leaves.intersection(members)
+                if not gone and not stays.intersection(members):
+                    continue
+                grouped.update(members)
+                if not gone:
+                    replaced.append(lead)
+                elif len(gone) == len(members):
+                    removed.append(("removeGroup", lead))
+                else:
+                    rebuild.add(known[lead])
+        replaced.extend(c for c in stays if c not in grouped)
+        removed.extend(("removeCard", c) for c in leaves if c not in grouped)
+
+        root = self._tree_root.deck_id
+        still_matching = {known[c] for c in shown}
+        rebuild.update(
+            known[c] for c in leaves
+            if known[c] != root and known[c] not in still_matching
+        )
+        if not shown or (rebuild and (root in rebuild or self._deferred)):
+            # Nothing left to show (the empty state is a page of its own),
+            # or a rebuild that only a render can do.
+            self._render_deck_tree(emit_tags=False)
+            return
+
+        for cid in replaced:
+            if known[cid] not in rebuild and self._has_cards_of(known[cid]):
+                self._replace_unit(col, cid)
+        for fn, cid in removed:
+            if known[cid] not in rebuild:
+                self._web.eval(f"{fn}({cid})")
+        for deck_id in rebuild:
+            self.refresh_section(deck_id)
+        self._refresh_header_counts(col, {known[c] for c in cids} - rebuild)
+        self._update_title(col)
 
     # ── Membership changes (adds / removals / moves — ours or external) ──
 

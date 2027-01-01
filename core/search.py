@@ -65,8 +65,11 @@ def scoped_search(col, query: str, deck_id: int) -> str:
         raise InvalidSearch(err) from err
 
 
-def find_cards(col, query: str, deck_id: int) -> set[int]:
+def find_cards(col, query: str, deck_id: int, among=None) -> set[int]:
     """Ids of the cards matching *query* within *deck_id* and its subdecks.
+
+    With *among*, a handful of card ids, only those cards are looked at:
+    the answer for a few changed cards without a search of the deck.
 
     Deck id 0 is the whole collection. The deck is part of the search Anki
     runs, so a small deck in a large collection costs a small search. Like
@@ -77,6 +80,10 @@ def find_cards(col, query: str, deck_id: int) -> set[int]:
     """
     search = scoped_search(col, query, deck_id)
     try:
+        if among is not None:
+            search = col.build_search_string(
+                search, "cid:" + ",".join(str(int(c)) for c in among)
+            )
         return set(col.find_cards(search))
     except _REJECTED as err:
         raise InvalidSearch(err) from err
