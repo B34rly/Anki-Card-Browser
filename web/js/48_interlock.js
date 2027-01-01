@@ -293,17 +293,20 @@ function _interlockFreeTest(runs, cols, depth) {
     };
 }
 
-/* The column and row tracks of *chunk* as laid out. */
+/* The column and row tracks of *chunk* as laid out. Here and for the cells,
+   boxes are read as laid out (offset*), not as drawn: a unit under the
+   pointer is drawn scaled, and would be counted a row too tall. A chunk is
+   not positioned, so it and its units are offset from the same ancestor. */
 function _interlockGrid(chunk) {
-    var box = chunk.getBoundingClientRect();
     var style = getComputedStyle(chunk);
     var cols = style.gridTemplateColumns.split(' ').length;
     var rowGap = parseFloat(style.rowGap), colGap = parseFloat(style.columnGap);
     var rowStep = parseFloat(style.gridAutoRows) + rowGap;
     return {
-        left: box.left, top: box.top, cols: cols, rowGap: rowGap, colGap: colGap,
-        rowStep: rowStep, colStep: (box.width + colGap) / cols,
-        rows: Math.round((box.height + rowGap) / rowStep)
+        left: chunk.offsetLeft, top: chunk.offsetTop, cols: cols,
+        rowGap: rowGap, colGap: colGap,
+        rowStep: rowStep, colStep: (chunk.offsetWidth + colGap) / cols,
+        rows: Math.round((chunk.offsetHeight + rowGap) / rowStep)
     };
 }
 
@@ -313,13 +316,12 @@ function _interlockCells(chunk, grid, placedOnly) {
     var cells = [];
     for (var unit = chunk.firstElementChild; unit; unit = unit.nextElementSibling) {
         if (placedOnly && !_interlockPlaced.has(unit)) continue;
-        var box = unit.getBoundingClientRect();
         cells.push({
             unit: unit,
-            col: Math.round((box.left - grid.left) / grid.colStep),
-            row: Math.round((box.top - grid.top) / grid.rowStep),
-            cols: Math.max(1, Math.round((box.width + grid.colGap) / grid.colStep)),
-            rows: Math.max(1, Math.round((box.height + grid.rowGap) / grid.rowStep))
+            col: Math.round((unit.offsetLeft - grid.left) / grid.colStep),
+            row: Math.round((unit.offsetTop - grid.top) / grid.rowStep),
+            cols: Math.max(1, Math.round((unit.offsetWidth + grid.colGap) / grid.colStep)),
+            rows: Math.max(1, Math.round((unit.offsetHeight + grid.rowGap) / grid.rowStep))
         });
     }
     return cells;

@@ -448,6 +448,44 @@ def test_change_in_the_chunk_before_moves_no_filled_card_against_the_others(
         )
 
 
+def _grow(tray, col, page, key, lines: int) -> None:
+    """Replace the card's front by *lines* lines, as an edit would."""
+    nid = col.get_card(int(key)).nid
+    note = col.get_note(nid)
+    note["Front"] = _lines(lines)
+    col.update_note(note)
+    tray.refresh_note(col, nid, note.card_ids())
+    _replay(tray, [page])
+
+
+@pytest.mark.parametrize("scale", [1.03, 0.9])
+def test_card_drawn_larger_or_smaller_is_kept_in_the_cells_it_has(
+    seam_tray, fake_mw, scale
+):
+    """A card under the pointer is drawn scaled. When the chunk before
+    changes while it is, the card keeps its own cells: drawn as it is laid
+    out again, it has the size it had and lies on no other card."""
+    col = fake_mw.col
+    keys = _keys(seam_tray)
+    second = keys[CHUNK:2 * CHUNK]
+    with _open(seam_tray, col) as page:
+        _fill(seam_tray, [page], keys[:2 * CHUNK])
+        before = _boxes(page)
+        tallest = max(second, key=lambda k: before[k][3])
+        # Without the stylesheet's transition: the scale is there at once.
+        page.run_js(
+            f"(function(s) {{ s.transition = 'none'; s.transform = 'scale({scale})'; }})"
+            f"({_unit_js(tallest)}.style); true"
+        )
+        _grow(seam_tray, col, page, keys[3], 40)
+        assert page.run_js("document.querySelectorAll('.interlock-pinned').length") == CHUNK
+        page.run_js(f"{_unit_js(tallest)}.style.transform = ''; true")
+        after = _boxes(page)
+        assert after[keys[3]][3] > before[keys[3]][3] + 300
+        assert {k: after[k][2:] for k in second} == {k: before[k][2:] for k in second}
+        assert _intersecting(page) == []
+
+
 def test_group_that_lost_its_holes_is_packed_anew(seam_tray, fake_mw):
     """The same change in a window so low that the group would have to go
     down by more than its height: it would leave a blank window behind, and
