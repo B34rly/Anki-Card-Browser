@@ -23,6 +23,8 @@ from ..core.tag_tree import (
     tag_search,
     untagged_search,
 )
+from ..core.sidebar_searches import RowIcon
+from .icons import row_icon
 from .rows import not_draggable
 from .tag_filter import fill_filtered, let_through
 from .tag_ops import confirm_delete_tag, prompt_rename_tag, reparent_tag
@@ -31,6 +33,9 @@ from .tag_ops import confirm_delete_tag, prompt_rename_tag, reparent_tag
 _ROW_ROLE = Qt.ItemDataRole.UserRole + 2
 _ANY_TAG = "any-tag"
 _UNTAGGED = "untagged"
+
+_TAG_ICON = RowIcon("tag-outline")
+_UNTAGGED_ICON = RowIcon("tag-off-outline")
 
 _SHOW_INDICATOR = QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator
 
@@ -42,6 +47,7 @@ class TagSection:
         self._tree = tree
         self._notify = notify
         self._root = QTreeWidgetItem(tree, ["Tags"])
+        self._root.setIcon(0, row_icon(_TAG_ICON))
         not_draggable(self._root)
         self._root.setData(0, _ROW_ROLE, _ANY_TAG)
         # The arrow is shown before the tags are read: opening it reads them.
@@ -192,6 +198,7 @@ class TagSection:
 
     def _untagged_row(self) -> QTreeWidgetItem:
         untagged = QTreeWidgetItem(["Untagged"])
+        untagged.setIcon(0, row_icon(_UNTAGGED_ICON))
         not_draggable(untagged)
         untagged.setData(0, _ROW_ROLE, _UNTAGGED)
         return untagged
@@ -216,5 +223,6 @@ class TagSection:
 
 def _tag_row(node: TagNode) -> QTreeWidgetItem:
     row = QTreeWidgetItem([node.name])
+    row.setIcon(0, row_icon(_TAG_ICON))
     row.setData(0, _ROW_ROLE, node)
     return row

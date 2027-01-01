@@ -1274,3 +1274,78 @@ def test_a_filter_that_matches_nothing_shows_nothing(qapp, fake_mw):
     assert _on_show(w) == []
     w.filter("a::b")  # a row's name is one part of a path
     assert _on_show(w) == []
+
+
+# ── Icons ──
+
+
+def _ankis_icon(name: str, color: str | None = None):
+    """What Anki draws for the icon *name*, tinted with its colour *color*."""
+    from aqt import colors
+    from aqt.theme import ColoredIcon, theme_manager
+
+    path = f"icons:{name}.svg"
+    icon = theme_manager.icon_from_resources(
+        path if color is None else ColoredIcon(path=path, color=getattr(colors, color))
+    )
+    return icon.pixmap(16).toImage()
+
+
+def test_every_row_has_the_icon_and_colour_it_has_in_ankis_sidebar(qapp, fake_mw):
+    col = fake_mw.col
+    col.decks.new_filtered("Parent::Cram")
+    w = _tagged_tree(fake_mw)
+    w.refresh_searches({"Baking": "tag:baking"})
+    for section in ("Saved Searches", "Today", "Flags", "Card State", "Note Types", "Tags"):
+        sidebar_row(w, section).setExpanded(True)
+    sidebar_row(w, "Note Types", "Basic").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+
+    expected = {
+        ("Saved Searches",): ("heart-outline", None),
+        ("Saved Searches", "Baking"): ("heart-outline", None),
+        ("Today",): ("clock-outline", None),
+        ("Today", "Due"): ("clock-outline", None),
+        ("Today", "Overdue"): ("clock-outline", None),
+        ("Flags",): ("flag-variant-outline", None),
+        ("Flags", "No Flag"): ("flag-variant-off-outline", None),
+        ("Flags", "Red"): ("flag-variant", "FLAG_1"),
+        ("Flags", "Orange"): ("flag-variant", "FLAG_2"),
+        ("Flags", "Green"): ("flag-variant", "FLAG_3"),
+        ("Flags", "Blue"): ("flag-variant", "FLAG_4"),
+        ("Flags", "Pink"): ("flag-variant", "FLAG_5"),
+        ("Flags", "Turquoise"): ("flag-variant", "FLAG_6"),
+        ("Flags", "Purple"): ("flag-variant", "FLAG_7"),
+        ("Card State",): ("circle-outline", None),
+        ("Card State", "New"): ("circle", "STATE_NEW"),
+        ("Card State", "Learning"): ("circle", "STATE_LEARN"),
+        ("Card State", "Review"): ("circle", "STATE_REVIEW"),
+        ("Card State", "Suspended"): ("circle", "STATE_SUSPENDED"),
+        ("Card State", "Buried"): ("circle", "STATE_BURIED"),
+        ("Decks",): ("book-outline", None),
+        ("Decks", "Alpha"): ("book-outline", None),
+        ("Decks", "Cram"): ("book-cog-outline", None),
+        ("Note Types",): ("newspaper", None),
+        ("Note Types", "Basic"): ("newspaper", None),
+        ("Note Types", "Basic", "Card 1"): ("application-braces-outline", None),
+        ("Note Types", "Basic", "Front"): ("form-textbox", None),
+        ("Tags",): ("tag-outline", None),
+        ("Tags", "Untagged"): ("tag-off-outline", None),
+        ("Tags", "baking"): ("tag-outline", None),
+        ("Tags", "cooking", "veg"): ("tag-outline", None),
+    }
+    # Anki's icons were found, and tell the kinds and the colours apart.
+    assert _ankis_icon("tag-outline") != _ankis_icon("tag-off-outline")
+    assert _ankis_icon("flag-variant", "FLAG_1") != _ankis_icon("flag-variant", "FLAG_2")
+    wrong = [
+        path for path, (name, color) in expected.items()
+        if sidebar_row(w, *path).icon(0).pixmap(16).toImage() != _ankis_icon(name, color)
+    ]
+    assert wrong == []
+
+
+def test_tag_rows_found_by_the_filter_have_their_icons_too(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    w.filter("veg")
+    shown = sidebar_row(w, "Tags", "cooking", "veg").icon(0).pixmap(16).toImage()
+    assert shown == _ankis_icon("tag-outline")

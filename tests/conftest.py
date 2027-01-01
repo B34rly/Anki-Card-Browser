@@ -79,6 +79,14 @@ def start_qapp():
         app = QApplication([sys.argv[0]])
     global _QT_APP
     _QT_APP = app
+    # Anki's own icons are found under the "icons:" prefix. Anki registers it
+    # when it starts (aqt/__init__.py, _run: QDir.addSearchPath("icons", ...));
+    # the tests do not go through that, so the same line is run here.
+    from aqt.qt import QDir
+    from aqt.utils import aqt_data_folder
+
+    if not QDir.searchPaths("icons"):
+        QDir.addSearchPath("icons", os.path.join(aqt_data_folder(), "qt", "icons"))
     return app
 
 

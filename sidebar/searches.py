@@ -12,7 +12,8 @@ from collections.abc import Callable
 from aqt import mw
 from aqt.qt import QTreeWidget, QTreeWidgetItem, Qt
 
-from ..core.sidebar_searches import SearchRow
+from ..core.sidebar_searches import RowIcon, SearchRow
+from .icons import row_icon
 from .row_filter import show_all, show_matching
 from .rows import not_draggable
 
@@ -24,14 +25,16 @@ _Indicator = QTreeWidgetItem.ChildIndicatorPolicy
 class SearchSection:
     """Owns the *title* row of *tree* and the search rows below it.
 
-    *read_rows* gives the rows for a collection; *root_search*, if the
-    section row itself stands for a search, gives that.
+    *icon* is the section row's; *read_rows* gives the rows for a
+    collection; *root_search*, if the section row itself stands for a
+    search, gives that.
     """
 
     def __init__(
         self,
         tree: QTreeWidget,
         title: str,
+        icon: RowIcon,
         read_rows: Callable[[object], list[SearchRow]],
         root_search: Callable[[object], str] | None = None,
     ):
@@ -39,6 +42,7 @@ class SearchSection:
         self._read_rows = read_rows
         self._root_search = root_search
         self._root = QTreeWidgetItem(tree, [title])
+        self._root.setIcon(0, row_icon(icon))
         not_draggable(self._root)
         self._set_loaded(False)
         self._expanded: set[str] = set()  # labels of the open rows below the root
@@ -130,6 +134,7 @@ def _items(rows) -> list[QTreeWidgetItem]:
     items = []
     for row in rows:
         item = QTreeWidgetItem([row.label])
+        item.setIcon(0, row_icon(row.icon))
         not_draggable(item)
         item.setData(0, _SEARCH_ROLE, row.search)
         item.addChildren(_items(row.children))
