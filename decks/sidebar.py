@@ -1,3 +1,11 @@
+"""The sidebar tree widget.
+
+DeckTree owns the tree view and its Decks section: the subdecks of the deck
+on show, with navigation, name filtering, persisted collapse state, the deck
+context menu and card drops. The Tags section lives in the same tree but is
+built and interpreted by sidebar.TagSection; this module only places it and
+routes its rows' events to it.
+"""
 from __future__ import annotations
 
 import re
@@ -13,6 +21,7 @@ from aqt.qt import (
     pyqtSignal,
 )
 
+from ..sidebar import TagSection
 from .ops import (
     open_add_cards,
     prompt_new_subdeck,
@@ -64,7 +73,8 @@ class _DropTreeWidget(QTreeWidget):
 
     def dragMoveEvent(self, evt):
         item = self.itemAt(evt.position().toPoint())
-        if item is None or not self._drag_cids(evt):
+        is_deck = item is not None and item.data(0, Qt.ItemDataRole.UserRole) is not None
+        if not is_deck or not self._drag_cids(evt):
             evt.ignore()
             return
         self.setCurrentItem(item)  # highlight the deck under the cursor
@@ -82,11 +92,18 @@ class _DropTreeWidget(QTreeWidget):
 
 
 class DeckTree(QWidget):
-    """A collapsible tree view of subdecks. Emits `deck_selected` when clicked."""
+    """The sidebar tree: a Decks section of subdecks and a Tags section.
+
+    Emits `deck_selected` when a deck is clicked and `search_requested` when
+    a row that stands for a search is.
+    """
 
     # Emits (deck_id, full_deck_name) when the user clicks a deck
     # Use 'object' for deck_id — Anki IDs are 64-bit and overflow C++ int
     deck_selected = pyqtSignal(object, str)
+
+    # Emits the Anki search string of a clicked row (a tag, "Untagged", …)
+    search_requested = pyqtSignal(str)
 
     # Emits when a subdeck is created via the context menu
     subdeck_created = pyqtSignal()
@@ -138,6 +155,16 @@ class DeckTree(QWidget):
         )
         layout.addWidget(self._tree)
 
+        # Section roots, in Anki's order. Only the deck rows change with the
+        # deck on show, so populate() rebuilds those and leaves the rest.
+        self._decks_root = QTreeWidgetItem(self._tree, ["Decks"])
+        self._decks_root.setFlags(
+            self._decks_root.flags() & ~Qt.ItemFlag.ItemIsSelectable
+        )
+        self._tags = TagSection(self._tree)
+        # Expanded only now: the expansion handler consults the Tags section.
+        self._decks_root.setExpanded(True)
+
     @property
     def edit_mode(self) -> bool:
         return self._edit_mode
@@ -157,11 +184,9 @@ class DeckTree(QWidget):
         self._filtered = False  # a rebuilt tree starts unfiltered
         self._tree.blockSignals(True)
         try:
-            self._tree.clear()
-            root_item = self._tree.invisibleRootItem()
-            if root_item is not None:
-                self._add_children(root_node, parent_path, root_item)
-                self._apply_saved_expansion(root_item)
+            self._decks_root.takeChildren()
+            self._add_children(root_node, parent_path, self._decks_root)
+            self._apply_saved_expansion(self._decks_root)
         finally:
             self._tree.blockSignals(False)
 
@@ -197,7 +222,7 @@ class DeckTree(QWidget):
             if child is None:
                 continue
             deck_id = child.data(0, Qt.ItemDataRole.UserRole)
-            child.setExpanded(deck_id is None or int(deck_id) not in self._collapsed)
+            child.setExpanded(int(deck_id) not in self._collapsed)
             self._apply_saved_expansion(child)
 
     def _on_expand_changed(self, item: QTreeWidgetItem, collapsed: bool) -> None:
@@ -208,10 +233,10 @@ class DeckTree(QWidget):
         active name filter sets _filtered instead — its match-expansion (and
         any clicks on that ephemeral view) is temporary by design.
         """
-        if self._filtered:
+        if self._tags.expansion_changed(item, expanded=not collapsed):
             return
         deck_id = item.data(0, Qt.ItemDataRole.UserRole)
-        if deck_id is None:
+        if deck_id is None or self._filtered:
             return
         if collapsed:
             self._collapsed.add(int(deck_id))
@@ -232,6 +257,12 @@ class DeckTree(QWidget):
         full_name = item.data(0, Qt.ItemDataRole.UserRole + 1)
         if deck_id is not None:
             self.deck_selected.emit(int(deck_id), full_name)
+        elif search := self._tags.search_for(item):
+            self.search_requested.emit(search)
+
+    def refresh_tags(self) -> None:
+        """The collection's tags may have changed: rebuild the Tags section."""
+        self._tags.refresh()
 
     def _on_context_menu(self, pos) -> None:
         if not self._edit_mode:
@@ -273,7 +304,17 @@ class DeckTree(QWidget):
                 self.subdeck_created.emit()
 
     def highlight_deck(self, deck_id: int) -> None:
-        """Select the tree item for *deck_id* without emitting signals."""
+        """Select the tree item for *deck_id* without emitting signals.
+
+        The highlight follows the tray only while no other section's row is
+        selected: a clicked tag stays selected and in view, instead of the
+        tree jumping back to a deck row each time the tray scrolls.
+        """
+        if any(
+            row.data(0, Qt.ItemDataRole.UserRole) is None
+            for row in self._tree.selectedItems()
+        ):
+            return
         item = self._find_item(deck_id)
         if item is None:
             return
@@ -284,7 +325,7 @@ class DeckTree(QWidget):
 
     def _find_item(self, deck_id: int, root: QTreeWidgetItem | None = None) -> QTreeWidgetItem | None:
         if root is None:
-            root = self._tree.invisibleRootItem()
+            root = self._decks_root
         for i in range(root.childCount()):
             child = root.child(i)
             if child.data(0, Qt.ItemDataRole.UserRole) == deck_id:
@@ -295,15 +336,13 @@ class DeckTree(QWidget):
         return None
 
     def filter(self, text: str) -> None:
-        """Show only tree items whose name (or descendants) match *text*.
+        """Show only deck rows whose name (or descendants) match *text*.
 
         Matching branches are expanded so hits are visible, but only for the
         duration of the filter — clearing it restores the saved expansion
         state, not expand-all.
         """
-        root = self._tree.invisibleRootItem()
-        if root is None:
-            return
+        root = self._decks_root
         needle = text.strip().lower()
         if not needle:
             self._filtered = False

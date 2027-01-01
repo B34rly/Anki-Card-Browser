@@ -25,7 +25,8 @@ card-browser/
 ├── core/                   Collection data + domain logic — no Qt, no HTML
 │   ├── card_data.py          Bulk SQL, content/tag/search queries, IO notetype detection, IO HTML parsing
 │   ├── card_state.py         Card state classification — new/learn/review, countdown, filter/sort
-│   └── note_grouping.py      Note-level grouping + state summaries for notes display mode
+│   ├── note_grouping.py      Note-level grouping + state summaries for notes display mode
+│   └── tag_tree.py           The collection's tags as a tree split one level at a time + the search a tag stands for
 ├── rendering/              Pure HTML builders — no Qt, no collection mutation
 │   ├── frames.py              Card frame chrome, flag/tag/menu HTML, deck-path labels, build_selection_bar
 │   ├── io_cards.py            Image Occlusion SVG masks + the grouped IO card
@@ -39,7 +40,9 @@ card-browser/
 ├── decks/                  The deck side of the browser
 │   ├── data.py                Pure data helpers over col.decks — deck tree queries
 │   ├── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards), shared by sidebar + tray
-│   └── sidebar.py             DeckTree widget (QTreeWidget) — navigation, filtering, context menu
+│   └── sidebar.py             DeckTree widget (QTreeWidget) — the sidebar tree and its Decks section
+├── sidebar/                The sidebar tree's other sections
+│   └── tags.py                TagSection — the Tags section, rows created as they are expanded
 ├── tray/                   The card tray: webview + Python↔JS bridge
 │   ├── tray.py                 CardTray widget — state contract, op-driven refresh pipeline, bridge dispatch table
 │   ├── view_prefs.py           ViewPrefsMixin — persisted collapse state, grid/table view, density
@@ -130,6 +133,16 @@ unit-test directly.
   pre-fetched metadata to avoid a redundant query).
 - `note_state_summary` / `note_summary_counts` — per-note and aggregate counts.
 
+**`tag_tree.py`**
+- `tag_roots(col)` — the top-level tags as `TagNode`s, from `col.tags.all()`
+  (40 ms at 52,500 tags). `TagNode.children()` splits the next level when
+  asked. Anki's own `col.tags.tree()` gives the same tree (a test compares
+  them) but builds every node up front: 262,000 nodes and 0.8 s on that
+  collection.
+- `tag_search` / `untagged_search` / `any_tag_search` — the Anki search
+  strings the sidebar's tag rows stand for, built by `col.build_search_string`
+  so escaping is Anki's.
+
 ### `rendering/` — pure HTML builders
 
 Split by shape (frames = base card chrome, io_cards = Image Occlusion, notes =
@@ -200,18 +213,47 @@ tray's header "+" menus, so the dialogs and validation exist once:
 `prompt_rename_deck`, `confirm_delete_deck`. Each returns True when the
 collection changed so the caller can refresh.
 
-**`sidebar.py`** — **`DeckTree`**, a `QWidget` wrapping a `QTreeWidget`.
-- Populates from an Anki `DeckTreeNode`; emits `deck_selected(deck_id, full_name)`.
+**`sidebar.py`** — **`DeckTree`**, a `QWidget` wrapping a `QTreeWidget`: the
+sidebar tree. It has two section rows, in Anki's order, **Decks** and **Tags**.
+It owns the Decks section; the Tags section is built and interpreted by
+`sidebar.TagSection`, and `DeckTree` only places it and routes its rows'
+expand and click events to it.
+- `populate()` rebuilds the deck rows under **Decks** from an Anki
+  `DeckTreeNode` and leaves the other section alone; a deck click emits
+  `deck_selected(deck_id, full_name)`.
+- A click on a row that stands for a search (a tag, **Untagged**, the **Tags**
+  row) emits `search_requested(query)` with an Anki search string.
+- `highlight_deck()` follows the tray's visible section only while no
+  non-deck row is selected, so a clicked tag stays selected and in view.
 - Expansion state is persisted per collection (`cardBrowser_sidebar_collapsed`,
   a separate set from the tray's — the two views collapse independently) and
   restored on every populate. Only user clicks write state: populate/filter
   restore passes block the tree's signals (like `highlight_deck` does), and
   an active name filter sets `_filtered` so its temporary match-expansion —
   and clicks on that ephemeral view — never persist.
-- Text filtering shows only matching branches, expanded for the duration of
-  the filter; clearing it restores the saved expansion state.
+- Text filtering shows only matching deck branches, expanded for the duration
+  of the filter; clearing it restores the saved expansion state. The Tags
+  section is not filtered.
 - Context menu (edit mode): "Add card", "Add child subdeck", "Add sibling subdeck"
   (siblings only for non-root decks), "Rename deck", "Delete deck".
+- Card drops are accepted on deck rows only.
+
+### `sidebar/` — the sidebar tree's other sections
+
+**`tags.py`** — **`TagSection`** owns the **Tags** row and everything below
+it: **Untagged**, then the collection's tags as a tree (all of them, as in
+Anki's browser, not only those of the deck on show: reading a deck's tags
+costs a scan of its notes, 0.66 s at 35,000 cards).
+- Built on demand. Nothing is read until the section is opened; a tag's child
+  rows are created when that tag is expanded (`core/tag_tree.py` splits one
+  level at a time). At 35,000 cards and 52,500 tags: 56 ms to open the
+  section, 33 ms to open a tag with 4,367 children.
+- `refresh()` (wired to the tray's `tags_changed`) drops the rows and, if the
+  section is open, reads them again. Which tags were open is remembered for
+  the life of the widget and reapplied; it is not persisted.
+- `search_for(item)` gives the search a row stands for: `tag:<full name>`
+  (which Anki matches against the tag and every tag below it), `-tag:_*` for
+  **Untagged**, `tag:_*` for the section row.
 
 ### `tray/` — the card tray widget
 
@@ -447,7 +489,10 @@ toggle; the rest of its behaviour lives in three mixins (`filtering.py`,
   `edit_target` is passed straight through to `CardTray`.
 
 It wires signals between components: clicking a sidebar deck scrolls the tray;
-scrolling the tray highlights the sidebar; creating/deleting subdecks refreshes both.
+clicking a sidebar tag puts its search in the card-search box and applies it
+(`FilteringMixin.set_search_query`, the same entry the saved-search menu
+uses); scrolling the tray highlights the sidebar; creating/deleting subdecks
+refreshes both; the tray's `tags_changed` refreshes the sidebar's Tags section.
 
 **`layout.py`** — the panel builders `build_deck_panel`, `build_search_row` and
 `build_view_row`. Each creates one panel's controls, stores the ones the widget

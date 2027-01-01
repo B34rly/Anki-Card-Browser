@@ -13,17 +13,6 @@ import pytest
 from conftest import add_basic_note, addon_module, install_fake_mw
 
 
-@pytest.fixture
-def widget(qapp, fake_mw, fake_webview_cls, monkeypatch):
-    tray_mod = addon_module("tray.tray")
-    monkeypatch.setattr(tray_mod, "TrayWebView", fake_webview_cls)
-    widget_mod = addon_module("viewer.widget")
-    w = widget_mod.CardBrowserWidget()
-    w._populate_combo()  # normally deferred via QTimer.singleShot
-    yield w
-    w.cleanup()
-
-
 def test_widget_constructs_and_renders(widget, fake_mw):
     assert widget.tray._tree_root is not None
     assert "Parent" in widget.tray.title
@@ -101,6 +90,38 @@ def test_tag_pill_request_sets_combo_and_filters(widget, fake_mw):
     widget.tray.tag_filter_requested.emit("baking")
     assert widget._tag_combo.currentData() == "baking"
     assert widget.tray._filters.tag_filter == "baking"
+
+
+# ── Sidebar tags (what the page then shows: test_dom_sidebar.py) ──
+
+
+def test_clicking_a_sidebar_tag_applies_its_search_without_the_debounce(
+    widget, fake_mw
+):
+    from conftest import click_sidebar_row, sidebar_row
+
+    add_basic_note(fake_mw.col, "Parent", "lemon", "", tags=["cooking::fruit"])
+    widget._refresh_current_deck()
+    tree = widget._deck_tree
+    sidebar_row(tree, "Tags").setExpanded(True)
+    sidebar_row(tree, "Tags", "cooking").setExpanded(True)
+    click_sidebar_row(tree, sidebar_row(tree, "Tags", "cooking", "fruit"))
+
+    assert widget._card_search.text() == "tag:cooking::fruit"
+    assert widget.tray._filters.search_text == "tag:cooking::fruit"
+    assert not widget._search_timer.isActive()
+
+
+def test_a_tag_added_in_the_tray_appears_in_the_open_tags_section(widget, fake_mw):
+    from conftest import sidebar_labels, sidebar_row
+
+    tree = widget._deck_tree
+    sidebar_row(tree, "Tags").setExpanded(True)
+    assert sidebar_labels(sidebar_row(tree, "Tags")) == ["Untagged", "baking"]
+
+    add_basic_note(fake_mw.col, "Parent", "leek", "", tags=["veg"])
+    widget._refresh_current_deck()  # what an external change triggers
+    assert sidebar_labels(sidebar_row(tree, "Tags")) == ["Untagged", "baking", "veg"]
 
 
 def test_filter_chips_show_and_clear(widget, fake_mw):

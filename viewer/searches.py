@@ -64,7 +64,7 @@ def _store(col, saved: dict[str, str]) -> None:
 def open_saved_search_menu(widget, anchor_btn) -> None:
     """Build and show the saved-searches menu under *anchor_btn*.
 
-    *widget* is the CardBrowserWidget (provides _card_search + _apply_filters).
+    *widget* is the CardBrowserWidget (provides _card_search + set_search_query).
     """
     col = mw.col
     if col is None:
@@ -72,14 +72,10 @@ def open_saved_search_menu(widget, anchor_btn) -> None:
     saved = load_saved_searches(col)
     menu = QMenu(widget)
 
-    def apply_query(query: str) -> None:
-        widget._card_search.setText(query)
-        widget._apply_filters()  # immediate — don't wait out the debounce
-
     for name, query in saved.items():
         act = menu.addAction(name)
         act.setToolTip(query)
-        act.triggered.connect(lambda _=False, q=query: apply_query(q))
+        act.triggered.connect(lambda _=False, q=query: widget.set_search_query(q))
     if saved:
         menu.addSeparator()
 
@@ -92,7 +88,7 @@ def open_saved_search_menu(widget, anchor_btn) -> None:
         menu.addSection("Recent")
         for query in recent:
             act = menu.addAction(query)
-            act.triggered.connect(lambda _=False, q=query: apply_query(q))
+            act.triggered.connect(lambda _=False, q=query: widget.set_search_query(q))
         menu.addSeparator()
 
     save_act = menu.addAction("Save current search…")

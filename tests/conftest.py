@@ -194,6 +194,44 @@ def deck_node(col, name: str):
     raise LookupError(f"deck {name!r} not in tree")
 
 
+# ── Sidebar tree rows ──
+
+
+def sidebar_row(deck_tree, *labels):
+    """The sidebar row reached by following *labels* down from the top."""
+    item = deck_tree._tree.invisibleRootItem()
+    for label in labels:
+        matches = [
+            item.child(i) for i in range(item.childCount())
+            if item.child(i).text(0) == label
+        ]
+        if len(matches) != 1:
+            raise LookupError(f"{len(matches)} rows {label!r} in {labels!r}")
+        item = matches[0]
+    return item
+
+
+def sidebar_labels(item) -> list[str]:
+    """The labels of the rows directly below *item*, in order."""
+    return [item.child(i).text(0) for i in range(item.childCount())]
+
+
+def click_sidebar_row(deck_tree, item) -> None:
+    """A real left click on *item*'s label; the tree must be laid out."""
+    from aqt.qt import Qt
+    from PyQt6.QtTest import QTest
+
+    deck_tree.resize(300, 600)
+    deck_tree.show()
+    tree = deck_tree._tree
+    tree.scrollToItem(item)
+    rect = tree.visualItemRect(item)
+    assert rect.isValid(), f"row {item.text(0)!r} is not visible"
+    QTest.mouseClick(
+        tree.viewport(), Qt.MouseButton.LeftButton, pos=rect.center()
+    )
+
+
 # ── Fake mw + fake webview ──
 
 
@@ -321,3 +359,15 @@ def tray(qapp, fake_mw, fake_webview_cls, monkeypatch):
     t.set_deck_tree(node, "Parent")
     yield t
     t.cleanup()
+
+
+@pytest.fixture
+def widget(qapp, fake_mw, fake_webview_cls, monkeypatch):
+    """The whole CardBrowserWidget on the sample collection, deck 'Parent'."""
+    tray_mod = addon_module("tray.tray")
+    monkeypatch.setattr(tray_mod, "TrayWebView", fake_webview_cls)
+    widget_mod = addon_module("viewer.widget")
+    w = widget_mod.CardBrowserWidget()
+    w._populate_combo()  # normally deferred via QTimer.singleShot
+    yield w
+    w.cleanup()

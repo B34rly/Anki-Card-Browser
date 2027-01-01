@@ -2,7 +2,7 @@
 
 data: pure helpers over col.decks (used by the viewer's deck dropdown).
 ops: prompt-driven deck mutations shared by the sidebar and tray menus.
-sidebar: the DeckTree navigation widget.
+sidebar: the DeckTree widget (the sidebar tree and its Decks section).
 """
 from .data import find_deck_node, get_top_level_decks
 from .sidebar import DeckTree
