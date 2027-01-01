@@ -55,10 +55,10 @@ def test_remove_inner_lead_card_keeps_group_frame(qapp, tray, fake_mw):
     removing the *inner* card that leads its note group tore out the whole
     group frame (the surviving cards vanished until the next render)."""
     group_html = (
-        '<div class="note-group" data-group-lead="901">'
+        '<div class="note-group" id="group-901" data-group-lead="901">'
         '<div class="note-cards-body open">'
-        '<div class="card-frame" data-cid="901"></div>'
-        '<div class="card-frame" data-cid="902"></div>'
+        '<div class="card-frame" id="card-901" data-cid="901"></div>'
+        '<div class="card-frame" id="card-902" data-cid="902"></div>'
         "</div></div>"
     )
     page = DomPage(tray._web.page_html, connected=True)
