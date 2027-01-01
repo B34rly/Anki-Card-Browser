@@ -595,6 +595,31 @@ def test_renaming_a_child_tag_keeps_its_parent(qapp, fake_mw, monkeypatch):
     assert _tags_of(col, "leek") == ["cooking::greens"]
 
 
+def test_renaming_a_tag_to_a_name_in_use_merges_the_two_as_in_anki(
+    qapp, fake_mw, monkeypatch
+):
+    from aqt.qt import QInputDialog
+
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    tags = sidebar_row(w, "Tags")
+    tags.setExpanded(True)
+    assert sidebar_labels(tags) == ["Untagged", "baking", "cooking"]
+    _choose_from_menu(monkeypatch, "Rename tag\u2026")
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("baking", True))
+    )
+
+    _context_menu(w, sidebar_row(w, "Tags", "cooking"))
+    assert _tags_of(col, "leek") == ["baking::veg"]
+    assert _tags_of(col, "banana bread") == ["baking"]  # the tag it joined
+    w.refresh_tags()
+    assert sidebar_labels(tags) == ["Untagged", "baking"]
+
+    col.undo()
+    assert _tags_of(col, "leek") == ["cooking::veg"]
+
+
 def test_a_tag_name_with_a_space_is_refused(qapp, fake_mw, monkeypatch):
     from aqt.qt import QInputDialog, QMessageBox
 
@@ -779,10 +804,25 @@ def test_dragging_a_deck_onto_another_makes_it_a_subdeck_of_it(qapp, fake_mw):
 
     assert _drag_row(w, sidebar_row(w, "Decks", "Beta"), sidebar_row(w, "Decks", "Alpha"))
     assert col.decks.name(beta_did) == "Parent::Alpha::Beta"
-    assert notices == ["Moved the deck"]
+    assert notices == ['Moved the deck: it is now "Parent::Alpha::Beta"']
 
     col.undo()
     assert col.decks.name(beta_did) == "Parent::Beta"
+
+
+def test_a_deck_moved_next_to_one_of_its_name_says_what_it_is_now_called(
+    qapp, fake_mw
+):
+    col = fake_mw.col
+    col.decks.id("Parent::Alpha::Beta")
+    beta_did = col.decks.id_for_name("Parent::Beta")
+    w = _edit_tree(fake_mw, tagged=False)
+    notices: list[str] = []
+    w.notice.connect(notices.append)
+
+    assert _drag_row(w, sidebar_row(w, "Decks", "Beta"), sidebar_row(w, "Decks", "Alpha"))
+    assert col.decks.name(beta_did) == "Parent::Alpha::Beta+"  # Anki's renaming
+    assert notices == ['Moved the deck: it is now "Parent::Alpha::Beta+"']
 
 
 def test_the_deck_moved_is_the_one_the_drag_started_on(qapp, fake_mw):

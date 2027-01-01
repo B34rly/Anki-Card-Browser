@@ -267,9 +267,14 @@ card drops to the section that owns the row.
   are accepted on deck rows only and emit `cards_dropped(deck_id, cids)`.
 - A deck or tag row can be dragged onto another row of its own section, or
   onto its section row; `row_drop_section()` asks the sections which of them,
-  if any, takes the drop. The dragged row is never moved by Qt: the drop
+  if any, takes the drop. The dragged row is the one selected when the drag
+  starts (`startDrag`), not the current row at the drop, which the deck
+  highlight can change in between. It is never moved by Qt: the drop
   starts an operation on the collection and the tree is rebuilt from the
   result. No other row can be dragged (`rows.not_draggable`).
+- The context menu goes to the one section that owns the row. A deck menu
+  action that changed the collection emits `subdeck_created`, on which the
+  viewer rebuilds the deck rows; the clicked row is gone after that.
 - `notice(message)` carries a short message when such an operation has
   finished; the viewer shows it as the tray's toast.
 
@@ -291,8 +296,10 @@ below it.
   deck", through the flows in `decks/ops.py`.
 - A deck row dropped on another deck row becomes its subdeck; dropped on the
   **Decks** row it goes directly under the deck on show (the top level under
-  "All decks"). Not offered onto itself, its own subdecks, or the parent it
-  already has.
+  "All decks"). Not offered onto itself, its own subdecks, the parent it
+  already has, or a filtered deck (which takes no subdecks). A deck that
+  lands beside one of the same name is renamed by Anki (`Beta+`); the notice
+  names the deck as it is afterwards.
 
 **`searches.py`** — **`SearchSection`**, one instance per section whose rows
 are known as a whole: a title, a function giving its rows (`SearchRow`s from
@@ -319,6 +326,9 @@ costs a scan of its notes, 0.66 s at 35,000 cards).
   follow) and "Delete tag" (after confirmation, removes it and the tags below
   it from every note). A tag row dropped on another tag row moves under it;
   dropped on the **Tags** row it moves to the top level.
+- A tag renamed or moved to a name that is already in use is merged with
+  that tag without a question, as in Anki: its notes carry the existing tag
+  afterwards. One undo step takes it apart again.
 
 **`tag_ops.py`** — the three tag mutations (`col.tags.rename`, `remove`,
 `reparent`), each a `CollectionOp`, so each is one undo step and the refresh

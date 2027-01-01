@@ -106,13 +106,19 @@ def confirm_delete_deck(parent, deck_id: int) -> bool:
 def reparent_deck(parent, deck_id: int, new_parent_id: int, notify) -> None:
     """Move *deck_id*, with its subdecks, under *new_parent_id* (0 = top level).
 
-    *notify* is given a short message for the user when the move is done.
+    *notify* is given a short message for the user when the move is done. It
+    names the deck as it is afterwards: Anki renames a deck that lands beside
+    one of the same name.
     """
+    def moved(out) -> None:
+        if not out.count:
+            notify("The deck stayed where it was")
+            return
+        notify(f'Moved the deck: it is now "{mw.col.decks.name(DeckId(deck_id))}"')
+
     CollectionOp(
         parent,
         lambda col: col.decks.reparent(
             deck_ids=[DeckId(deck_id)], new_parent=DeckId(new_parent_id)
         ),
-    ).success(
-        lambda out: notify("Moved the deck" if out.count else "The deck stayed where it was")
-    ).run_in_background()
+    ).success(moved).run_in_background()
