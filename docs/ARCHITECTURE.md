@@ -44,11 +44,12 @@ card-browser/
 │   ├── data.py                Pure data helpers over col.decks — deck tree queries
 │   └── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards), deck export and moving a deck, shared by sidebar + tray
 ├── sidebar/                The sidebar: one tree of sections
-│   ├── tree.py                SidebarTree widget (QTreeWidget) — places the sections, routes clicks, menus and card drops
+│   ├── tree.py                SidebarTree widget (QTreeWidget) — places the sections, routes clicks, menus, card drops and row drags
 │   ├── decks.py               DeckSection — the Decks section: deck rows, collapse state, name filter, context menu, moving a deck by drag
 │   ├── searches.py            SearchSection — a section of rows that each stand for one search, read when opened
 │   ├── tags.py                TagSection — the Tags section, rows created as they are expanded; tag menu and moving a tag by drag
 │   ├── tag_ops.py             Tag rename / delete / re-parent, each a CollectionOp
+│   ├── drag_assist.py         Scrolls the tree and opens rows under a dragged row
 │   └── rows.py                What sections share about a row (which rows can be dragged)
 ├── tray/                   The card tray: webview + Python↔JS bridge
 │   ├── tray.py                 CardTray widget — state contract, op-driven refresh pipeline, bridge dispatch table
@@ -329,6 +330,14 @@ costs a scan of its notes, 0.66 s at 35,000 cards).
 - A tag renamed or moved to a name that is already in use is merged with
   that tag without a question, as in Anki: its notes carry the existing tag
   afterwards. One undo step takes it apart again.
+
+**`drag_assist.py`** — **`DragAssist`**, told where a row drag is over the
+tree: it scrolls while the drag is held within the view's auto-scroll margin
+of the top or bottom edge, and opens a closed row the drag rests on for 600 ms
+(Anki's delay). Qt's views do both in their own `dragMoveEvent`, which the
+tree does not call because that path is Qt moving rows itself. A row opened
+this way is opened as if by the user: a tag's children are read, a deck's
+expansion is saved. It stops when the drag ends or leaves the tree.
 
 **`tag_ops.py`** — the three tag mutations (`col.tags.rename`, `remove`,
 `reparent`), each a `CollectionOp`, so each is one undo step and the refresh

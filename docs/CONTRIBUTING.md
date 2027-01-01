@@ -114,6 +114,7 @@ Responsibilities*.
 | Change the sidebar's Decks section     | `sidebar/decks.py`                  |
 | Change the sidebar's Tags section      | `sidebar/tags.py`, `core/tag_tree.py` |
 | Change tag rename / delete / move      | `sidebar/tag_ops.py`                |
+| Change scrolling / row opening under a dragged sidebar row | `sidebar/drag_assist.py` |
 | Change a sidebar search row (today, flags, card state, note types) | `core/sidebar_searches.py` |
 | Add a sidebar section of search rows   | `sidebar/tree.py` (a `SearchSection`), rows in `core/sidebar_searches.py` |
 | Change deck data queries               | `decks/data.py`                     |

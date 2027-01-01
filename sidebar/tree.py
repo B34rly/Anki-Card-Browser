@@ -31,6 +31,7 @@ from ..core.sidebar_searches import (
     today_rows,
 )
 from .decks import DeckSection
+from .drag_assist import DragAssist
 from .searches import SearchSection
 from .tags import TagSection
 
@@ -55,6 +56,7 @@ class _DropTreeWidget(QTreeWidget):
         super().__init__()
         self._owner = owner
         self._drag_source: QTreeWidgetItem | None = None
+        self._drag_assist = DragAssist(self)
         self.setAcceptDrops(True)
 
     def startDrag(self, supported_actions):
@@ -65,6 +67,7 @@ class _DropTreeWidget(QTreeWidget):
             super().startDrag(supported_actions)
         finally:
             self._drag_source = None
+            self._drag_assist.stop()
 
     def _dragged_row(self, evt) -> QTreeWidgetItem | None:
         """The row of this tree being dragged, or None for any other drag."""
@@ -90,10 +93,15 @@ class _DropTreeWidget(QTreeWidget):
         else:
             evt.ignore()
 
+    def dragLeaveEvent(self, evt):
+        self._drag_assist.stop()
+        super().dragLeaveEvent(evt)
+
     def dragMoveEvent(self, evt):
         item = self.itemAt(evt.position().toPoint())
         row = self._dragged_row(evt)
         if row is not None:
+            self._drag_assist.moved(evt.position().toPoint())
             # The dragged row is the selected one, so the row under the
             # cursor is not made current here as it is for a card drag.
             if self._owner.row_drop_section(row, item) is not None:

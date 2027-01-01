@@ -521,6 +521,8 @@ def _drag_row(w, source, target, during=None) -> bool:
     Qt's own startDrag runs the drag's event loop, which cannot run offscreen.
     It is replaced by what that loop delivers: *during* (something happening
     while the drag is under way), then a move over *target* and a drop on it.
+    *target* may be a function giving the row, for one that *during* brings
+    into being.
     """
     from unittest import mock
 
@@ -533,7 +535,8 @@ def _drag_row(w, source, target, during=None) -> bool:
     def drag_loop(_tree, _actions):
         if during is not None:
             during()
-        at = tree.visualItemRect(target).center()
+        onto = target() if callable(target) else target
+        at = tree.visualItemRect(onto).center()
         move = _FakeDragEvent(None, source=tree, at=at)
         tree.dragMoveEvent(move)
         drop = _FakeDragEvent(None, source=tree, at=at)
@@ -769,6 +772,89 @@ def test_dragging_a_tag_onto_the_tags_row_moves_it_to_the_top_level(qapp, fake_m
         w, sidebar_row(w, "Tags", "cooking", "veg"), sidebar_row(w, "Tags")
     )
     assert _tags_of(col, "leek") == ["veg"]
+
+
+def test_a_dragged_row_held_at_the_edge_scrolls_the_tree_to_rows_out_of_view(
+    qapp, fake_mw
+):
+    from aqt.qt import QPoint
+    from PyQt6.QtTest import QTest
+
+    col = fake_mw.col
+    for i in range(40):
+        add_basic_note(col, "Parent", f"n{i}", "", tags=[f"t{i:02d}"])
+    w = _edit_tree(fake_mw)
+    w.resize(300, 200)
+    tree = w._tree
+    sidebar_row(w, "Tags").setExpanded(True)
+    last = sidebar_row(w, "Tags", "t39")
+    assert not tree.visualItemRect(last).intersects(tree.viewport().rect())
+    bar = tree.verticalScrollBar()
+
+    def hold_at_the_bottom_edge():
+        edge = QPoint(40, tree.viewport().height() - 3)
+        for _ in range(100):
+            tree.dragMoveEvent(_FakeDragEvent(None, source=tree, at=edge))
+            QTest.qWait(30)
+            if bar.value() == bar.maximum():
+                break
+        assert tree.visualItemRect(last).intersects(tree.viewport().rect())
+
+    assert _drag_row(w, sidebar_row(w, "Tags", "baking"), last, hold_at_the_bottom_edge)
+    assert _tags_of(col, "banana bread") == ["t39::baking"]
+
+
+def test_the_tree_stops_scrolling_when_a_drag_ends_at_its_edge(qapp, fake_mw):
+    from unittest import mock
+
+    from aqt.qt import QPoint, Qt, QTreeWidget
+    from PyQt6.QtTest import QTest
+
+    col = fake_mw.col
+    for i in range(40):
+        add_basic_note(col, "Parent", f"n{i}", "", tags=[f"t{i:02d}"])
+    w = _edit_tree(fake_mw)
+    w.resize(300, 200)
+    tree = w._tree
+    sidebar_row(w, "Tags").setExpanded(True)
+    tree.setCurrentItem(sidebar_row(w, "Tags", "baking"))
+    edge = QPoint(40, tree.viewport().height() - 3)
+
+    def given_up_at_the_edge(_tree, _actions):
+        tree.dragMoveEvent(_FakeDragEvent(None, source=tree, at=edge))
+
+    with mock.patch.object(QTreeWidget, "startDrag", given_up_at_the_edge):
+        tree.startDrag(Qt.DropAction.MoveAction)
+    bar = tree.verticalScrollBar()
+    assert bar.value() < bar.maximum()  # there is room left to scroll into
+    at_the_end = bar.value()
+    QTest.qWait(150)
+    assert bar.value() == at_the_end
+
+
+def test_a_dragged_row_held_over_a_closed_row_opens_it(qapp, fake_mw):
+    from PyQt6.QtTest import QTest
+
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    tree = w._tree
+    sidebar_row(w, "Tags").setExpanded(True)
+    cooking = sidebar_row(w, "Tags", "cooking")
+    assert not cooking.isExpanded()
+
+    def hold_over_cooking():
+        at = tree.visualItemRect(cooking).center()
+        tree.dragMoveEvent(_FakeDragEvent(None, source=tree, at=at))
+        QTest.qWait(300)
+        assert not cooking.isExpanded()  # a pass over a row does not open it
+        QTest.qWait(600)
+
+    assert _drag_row(
+        w, sidebar_row(w, "Tags", "baking"),
+        lambda: sidebar_row(w, "Tags", "cooking", "veg"), hold_over_cooking,
+    )
+    assert cooking.isExpanded()
+    assert _tags_of(col, "banana bread") == ["cooking::veg::baking"]
 
 
 def test_a_tag_is_not_offered_a_drop_where_moving_it_makes_no_sense(qapp, fake_mw):
