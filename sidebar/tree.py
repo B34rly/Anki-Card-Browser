@@ -24,6 +24,11 @@ from aqt.qt import (
 from ..core.name_filter import needle_of
 from ..core.search import Join
 from ..core.sidebar_searches import (
+    CARD_STATES_ICON,
+    FLAGS_ICON,
+    NOTETYPE_ICON,
+    SAVED_SEARCH_ICON,
+    TODAY_ICON,
     any_flag_search,
     any_notetype_search,
     card_state_rows,
@@ -234,15 +239,19 @@ class SidebarTree(QWidget):
         # connected: the handlers route to them.
         self._saved_searches: dict[str, str] = {}
         saved = SearchSection(
-            self._tree, "Saved Searches",
+            self._tree, "Saved Searches", SAVED_SEARCH_ICON,
             lambda _col: saved_search_rows(self._saved_searches),
         )
-        today = SearchSection(self._tree, "Today", today_rows)
-        flags = SearchSection(self._tree, "Flags", flag_rows, any_flag_search)
-        states = SearchSection(self._tree, "Card State", card_state_rows)
+        today = SearchSection(self._tree, "Today", TODAY_ICON, today_rows)
+        flags = SearchSection(
+            self._tree, "Flags", FLAGS_ICON, flag_rows, any_flag_search
+        )
+        states = SearchSection(
+            self._tree, "Card State", CARD_STATES_ICON, card_state_rows
+        )
         self._decks = DeckSection(self._tree, self.notice.emit)
         notetypes = SearchSection(
-            self._tree, "Note Types", notetype_rows, any_notetype_search
+            self._tree, "Note Types", NOTETYPE_ICON, notetype_rows, any_notetype_search
         )
         self._tags = TagSection(self._tree, self.notice.emit)
         self._search_sections = [saved, today, flags, states, notetypes, self._tags]

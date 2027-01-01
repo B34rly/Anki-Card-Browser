@@ -9,7 +9,8 @@ from __future__ import annotations
 from aqt import mw
 from aqt.qt import QMenu, QTreeWidget, QTreeWidgetItem, QWidget, Qt
 
-from ..core.sidebar_searches import deck_search
+from ..core.sidebar_searches import RowIcon, deck_search
+from .icons import row_icon
 from .row_filter import show_all, show_matching
 from .rows import not_draggable
 from ..decks.ops import (
@@ -26,6 +27,9 @@ from ..decks.ops import (
 # collapsed independently (a deck folded in the sidebar may stay open in the
 # grid and vice versa).
 _SIDEBAR_COLLAPSE_KEY = "cardBrowser_sidebar_collapsed"
+
+_DECK_ICON = RowIcon("book-outline")
+_FILTERED_DECK_ICON = RowIcon("book-cog-outline")
 
 _DECK_ID_ROLE = Qt.ItemDataRole.UserRole
 _FULL_NAME_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -50,6 +54,7 @@ class DeckSection:
         self._needle = ""
         self._open_before_filter = True
         self._root = QTreeWidgetItem(tree, ["Decks"])
+        self._root.setIcon(0, row_icon(_DECK_ICON))
         self._root.setFlags(self._root.flags() & ~Qt.ItemFlag.ItemIsSelectable)
         not_draggable(self._root)
         self._root.setExpanded(True)
@@ -158,6 +163,7 @@ class DeckSection:
         for child in node.children:
             full_name = f"{parent_path}::{child.name}" if parent_path else child.name
             item = QTreeWidgetItem(parent_item, [child.name])
+            item.setIcon(0, row_icon(_FILTERED_DECK_ICON if child.filtered else _DECK_ICON))
             item.setData(0, _DECK_ID_ROLE, child.deck_id)
             item.setData(0, _FULL_NAME_ROLE, full_name)
             if child.filtered:

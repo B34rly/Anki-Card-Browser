@@ -50,6 +50,7 @@ card-browser/
 │   ├── searches.py            SearchSection — a section of rows that each stand for one search, read when opened
 │   ├── tags.py                TagSection — the Tags section, rows created as they are expanded; tag menu and moving a tag by drag
 │   ├── tag_ops.py             Tag rename / delete / re-parent, each a CollectionOp
+│   ├── icons.py               Anki's own icon for a row, through Anki's theme manager
 │   ├── row_filter.py          Shows, of a section's built rows, those the sidebar filter lets through
 │   ├── tag_filter.py          Builds the Tags section's rows while the filter is on, a level at a time
 │   ├── drag_assist.py         Scrolls the tree and opens rows under a dragged row
@@ -170,7 +171,7 @@ was typed.
 **`sidebar_searches.py`**
 - `today_rows`, `flag_rows`, `card_state_rows`, `notetype_rows`,
   `saved_search_rows` — the sidebar's fixed rows as `SearchRow(label, search,
-  children)`. Labels, order and search nodes are those of Anki's sidebar
+  icon, children)`. Labels, order and search nodes are those of Anki's sidebar
   (`aqt/browser/sidebar/tree.py`); a note type's children are its card types
   and then its fields. `any_flag_search` / `any_notetype_search` are the
   searches of the two section rows that have one.
@@ -349,6 +350,17 @@ costs a scan of its notes, 0.66 s at 35,000 cards).
 - A tag renamed or moved to a name that is already in use is merged with
   that tag without a question, as in Anki: its notes carry the existing tag
   afterwards. One undo step takes it apart again.
+
+**`icons.py`** — `row_icon(RowIcon)` gives the `QIcon` for a row. The rows
+name their icons as data (`RowIcon` in `core/sidebar_searches.py`: the name
+of Anki's icon file and, for flags and card states, the name of the
+`aqt.colors` entry it is tinted with), so `core/` needs no Qt; this module
+loads the file from Anki's `icons:` resources through
+`theme_manager.icon_from_resources`, which is what Anki's sidebar does, so
+files, colours and the light/dark handling are Anki's. One `QIcon` is kept
+per icon and theme, shared by every row that shows it. An icon is chosen
+when its row is built: after a change of Anki's theme, rows keep the icons
+they were built with until they are rebuilt.
 
 **`row_filter.py`** — the sidebar filter over rows that exist as items (the
 Decks section and every `SearchSection`). `show_matching(root, needle)`
