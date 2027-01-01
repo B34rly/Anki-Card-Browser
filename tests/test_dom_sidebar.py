@@ -108,9 +108,24 @@ def test_dom_clicking_a_note_type_or_its_card_type_shows_its_cards(widget, fake_
     note = col.new_note(col.models.by_name("Cloze"))
     note["Text"] = "the {{c1::mitochondrion}}"
     col.add_note(note, col.decks.id("Parent"))
+
+    reversed_note = col.new_note(col.models.by_name("Basic (and reversed card)"))
+    reversed_note["Front"] = "fig"
+    reversed_note["Back"] = "roll"
+    col.add_note(reversed_note, col.decks.id("Parent"))
     widget._refresh_current_deck()
 
     assert _cids_after_click(widget, "Note Types", "Cloze") == {note.card_ids()[0]}
+    # A name with spaces and parentheses, which Anki quotes as one term.
+    assert _cids_after_click(
+        widget, "Note Types", "Basic (and reversed card)"
+    ) == set(reversed_note.card_ids())
+    sidebar_row(
+        widget._sidebar, "Note Types", "Basic (and reversed card)"
+    ).setExpanded(True)
+    assert _cids_after_click(
+        widget, "Note Types", "Basic (and reversed card)", "Card 2"
+    ) == {reversed_note.card_ids()[1]}
     sidebar_row(widget._sidebar, "Note Types", "Basic").setExpanded(True)
     assert _cids_after_click(widget, "Note Types", "Basic", "Card 1") == set(
         col._test_cids.values()
