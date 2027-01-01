@@ -95,19 +95,41 @@ def test_cards_keep_deck_order_across_stacked_chunks(chunked_tray, fake_mw):
         chunks = _chunks(page, did)
         assert [len(c) for c in chunks] == [3, 3, 1]
         assert _flat(chunks) == _cids(col, "Big::One")
-        gaps = page.run_js(
+        # Chunk boxes overlap where a chunk ends ragged (48_interlock.js); what
+        # is seen is that no cards do, and that every later chunk starts right
+        # under a card of an earlier one.
+        overlapping, resting, row_gap = page.run_js(
             f"""(function() {{
                 var chunks = Array.from(document.querySelectorAll(
                     '[data-deck-id="{did}"] .card-chunk'));
-                return chunks.slice(1).map(function(c, i) {{
-                    return c.getBoundingClientRect().top
-                        - chunks[i].getBoundingClientRect().bottom;
-                }}).concat(parseFloat(getComputedStyle(chunks[0]).rowGap));
+                var boxes = chunks.map(function(c) {{
+                    return Array.from(c.children).map(function(u) {{
+                        return u.getBoundingClientRect();
+                    }});
+                }});
+                function sideBySide(a, b) {{ return a.left < b.right && b.left < a.right; }}
+                var all = [].concat.apply([], boxes), overlapping = 0;
+                all.forEach(function(a, i) {{
+                    all.slice(i + 1).forEach(function(b) {{
+                        if (sideBySide(a, b) && a.top < b.bottom && b.top < a.bottom) {{
+                            overlapping++;
+                        }}
+                    }});
+                }});
+                var resting = boxes.slice(1).map(function(units, i) {{
+                    var top = units.reduce(function(a, b) {{ return b.top < a.top ? b : a; }});
+                    var earlier = [].concat.apply([], boxes.slice(0, i + 1));
+                    return Math.min.apply(null, earlier.filter(function(e) {{
+                        return sideBySide(e, top) && e.bottom <= top.top;
+                    }}).map(function(e) {{ return top.top - e.bottom; }}));
+                }});
+                return [overlapping, resting,
+                        parseFloat(getComputedStyle(chunks[0]).rowGap)];
             }})()"""
         )
-        row_gap = gaps.pop()
         assert row_gap > 0
-        assert gaps == pytest.approx([row_gap, row_gap])
+        assert overlapping == 0
+        assert resting == pytest.approx([row_gap, row_gap])
 
 
 def test_filling_a_card_leaves_other_chunks_alone(chunked_tray, fake_mw):
