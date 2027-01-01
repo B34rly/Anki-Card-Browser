@@ -16,8 +16,10 @@ the QWebChannel-handshake race that left search results blank.
 from __future__ import annotations
 
 import json
+import tempfile
+from pathlib import Path
 
-from PyQt6.QtCore import QEventLoop, QTimer
+from PyQt6.QtCore import QEventLoop, QTimer, QUrl
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 _SHIM_CONNECTED = (
@@ -39,41 +41,58 @@ def spin(ms: int) -> None:
 
 
 class DomPage:
-    """A tray page loaded in a real (offscreen) web engine."""
+    """A tray page loaded in a real (offscreen) web engine.
+
+    With *media_dir* the page is served from a URL and its relative media
+    names resolve to files in that folder, as in Anki. Pages over 2 MB need
+    it too: setHtml silently refuses them.
+
+    *timeout_ms* bounds the page load and every JS call.
+    """
 
     def __init__(self, body_html: str, connected: bool = True,
-                 width: int = 1000, height: int = 800):
+                 width: int = 1000, height: int = 800,
+                 media_dir: Path | None = None, timeout_ms: int = 5000):
         shim = _SHIM_CONNECTED if connected else _SHIM_DISCONNECTED
+        base = f"<base href='{media_dir.as_uri()}/'>" if media_dir else ""
         self._html = (
-            f"<!doctype html><html><head><meta charset='utf-8'>{shim}</head>"
+            f"<!doctype html><html><head><meta charset='utf-8'>{base}{shim}</head>"
             f"<body>{body_html}</body></html>"
         )
         self.view = QWebEngineView()
         self.view.resize(width, height)
         self._loaded = False
+        self._timeout_ms = timeout_ms
+        self._served_dir = None
         self.view.loadFinished.connect(self._on_loaded)
-        self.view.setHtml(self._html)
+        if media_dir:
+            self._served_dir = tempfile.TemporaryDirectory()
+            page_file = Path(self._served_dir.name) / "page.html"
+            page_file.write_text(self._html, encoding="utf-8")
+            self.view.load(QUrl.fromLocalFile(str(page_file)))
+        else:
+            self.view.setHtml(self._html)
         self.view.show()  # offscreen "show" — required for layout/rendering
 
     def _on_loaded(self, _ok: bool) -> None:
         self._loaded = True
 
-    def wait_loaded(self, timeout_ms: int = 5000) -> None:
+    def wait_loaded(self) -> None:
         waited = 0
-        while not self._loaded and waited < timeout_ms:
+        while not self._loaded and waited < self._timeout_ms:
             spin(50)
             waited += 50
         if not self._loaded:
             raise TimeoutError("page did not finish loading")
         spin(100)  # let post-load scripts (observers, layout) settle
 
-    def run_js(self, js: str, timeout_ms: int = 5000):
+    def run_js(self, js: str):
         """Evaluate JS in the page and return the result (synchronously)."""
         result: dict = {}
         page = self.view.page()
         page.runJavaScript(js, lambda v: result.setdefault("v", v))
         waited = 0
-        while "v" not in result and waited < timeout_ms:
+        while "v" not in result and waited < self._timeout_ms:
             spin(25)
             waited += 25
         if "v" not in result:
@@ -127,6 +146,8 @@ class DomPage:
         spin(50)
         self.view.deleteLater()
         spin(50)
+        if self._served_dir:
+            self._served_dir.cleanup()
 
 
 def js_str(value) -> str:

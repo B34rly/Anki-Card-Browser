@@ -59,8 +59,8 @@ def addon_module(name: str):
 # ── Qt application (offscreen) ──
 
 
-@pytest.fixture(scope="session")
-def qapp():
+def start_qapp():
+    """The offscreen QApplication, created on first use."""
     # WebEngine (used by the DOM tests) must be imported and the GL attribute
     # set before the QApplication exists, so it happens here for every level.
     os.environ.setdefault(
@@ -77,9 +77,14 @@ def qapp():
     app = QApplication.instance()
     if app is None:
         app = QApplication([sys.argv[0]])
-    global QT_APP_CREATED
-    QT_APP_CREATED = True
+    global _QT_APP
+    _QT_APP = app
     return app
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    return start_qapp()
 
 
 # ── Real collection with sample data ──
@@ -170,13 +175,13 @@ def pytest_unconfigure(config):
     hard with pytest's real status instead of letting the crash turn the run
     into a core dump.
     """
-    if QT_APP_CREATED:
+    if _QT_APP is not None:
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(_EXIT_STATUS)
 
 
-QT_APP_CREATED = False
+_QT_APP = None  # also keeps the app alive: PyQt deletes an unreferenced one
 _EXIT_STATUS = 0
 
 
@@ -212,19 +217,18 @@ class FakeMainWindow:
         self.moved_to.append(state)
 
 
-@pytest.fixture
-def fake_mw(sample_col, monkeypatch):
-    """Patch a FakeMainWindow wrapping sample_col into every add-on module.
+def install_fake_mw(col, monkeypatch) -> FakeMainWindow:
+    """Patch a FakeMainWindow wrapping *col* into every add-on module.
 
     Auto-discovers every loaded add-on module that binds ``mw`` at import
-    time, so the fixture survives file moves and package splits.
+    time, so the patching survives file moves and package splits.
 
     Also makes CollectionOp synchronous: the op runs inline on the fake
     collection and fires ``operation_did_execute`` exactly like live Anki's
     op pipeline (minus the background thread), so bridge-command tests see
     their refreshes deterministically.
     """
-    m = FakeMainWindow(sample_col)
+    m = FakeMainWindow(col)
     monkeypatch.setattr("aqt.mw", m, raising=False)
     for name, mod in list(sys.modules.items()):
         if name.startswith(ADDON_PKG) and mod is not None and hasattr(mod, "mw"):
@@ -249,7 +253,12 @@ def fake_mw(sample_col, monkeypatch):
 
 
 @pytest.fixture
-def fake_webview_cls(qapp):
+def fake_mw(sample_col, monkeypatch):
+    """A FakeMainWindow wrapping sample_col, seen by every add-on module."""
+    return install_fake_mw(sample_col, monkeypatch)
+
+
+def make_fake_webview_cls():
     """A QWidget standing in for AnkiWebView that records stdHtml/eval calls."""
     from aqt.qt import QWidget
 
@@ -289,14 +298,25 @@ def fake_webview_cls(qapp):
 
 
 @pytest.fixture
-def tray(qapp, fake_mw, fake_webview_cls, monkeypatch):
-    """A CardTray wired to the sample collection, rendering deck 'Parent'."""
+def fake_webview_cls(qapp):
+    return make_fake_webview_cls()
+
+
+def make_tray(webview_cls, monkeypatch):
+    """An empty CardTray on *webview_cls*; needs a QApplication and a fake mw."""
     tray_mod = addon_module("tray.tray")
-    monkeypatch.setattr(tray_mod, "TrayWebView", fake_webview_cls)
+    monkeypatch.setattr(tray_mod, "TrayWebView", webview_cls)
     t = tray_mod.CardTray()
     # The unshown widget would defer op-driven refreshes to showEvent;
     # tests want them applied immediately.
     monkeypatch.setattr(t, "isVisible", lambda: True)
+    return t
+
+
+@pytest.fixture
+def tray(qapp, fake_mw, fake_webview_cls, monkeypatch):
+    """A CardTray wired to the sample collection, rendering deck 'Parent'."""
+    t = make_tray(fake_webview_cls, monkeypatch)
     node = deck_node(fake_mw.col, "Parent")
     t.set_deck_tree(node, "Parent")
     yield t
