@@ -1,0 +1,779 @@
+"""Level-3 DOM tests: chunks that interlock (web/js/48_interlock.js).
+
+A deck's chunks have to look like the one dense grid they replaced: the cards
+of a chunk fill the holes the chunk before left. The boxes of such chunks
+overlap, so everything that goes by position or by the pointer is checked
+across a seam here.
+"""
+from __future__ import annotations
+
+import re
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+
+from conftest import addon_module, deck_node, make_tray
+from webview_harness import DomPage, js_str, spin
+
+builder_mod = addon_module("tray.builder")
+
+CHUNK = 8
+# Wraps: tall in one column, much shorter across two or three.
+WIDE = "lorem ipsum dolor sit amet " * 150
+HALF_WIDE = "lorem ipsum dolor sit amet " * 45
+
+
+def _lines(count: int) -> str:
+    return "<br>".join(["line"] * count)
+
+
+# Every chunk ends in its widest cards, which leaves the columns beside them
+# empty: the holes that only the next chunk's cards can fill.
+SHAPES = ["x", _lines(3), "y", _lines(6), _lines(2), WIDE, _lines(9), HALF_WIDE]
+CARDS = 4 * CHUNK + 3
+
+# Every chunk within reach of the window at once, so a pass reaches them all.
+_TALL_WINDOW = 2600
+_SCROLLBAR = "<style>html { overflow-y: scroll; }</style>"
+
+
+@pytest.fixture
+def seam_tray(fake_mw, fake_webview_cls, monkeypatch):
+    """Deck Seam: CARDS cards whose chunks end ragged."""
+    monkeypatch.setattr(builder_mod, "CHUNK_UNITS", CHUNK)
+    col = fake_mw.col
+    for i in range(CARDS):
+        note = col.new_note(col.models.by_name("Basic"))
+        note["Front"], note["Back"] = SHAPES[i % len(SHAPES)], f"back {i}"
+        col.add_note(note, col.decks.id("Seam"))
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.set_deck_tree(deck_node(col, "Seam"), "Seam")
+    yield tray
+    tray.cleanup()
+
+
+@contextmanager
+def _open(tray, col, html=None, width=1000, height=_TALL_WINDOW):
+    """The deck's page. Its own lazy-load requests are never answered: a test
+    fills exactly the units it names."""
+    page = DomPage(
+        _SCROLLBAR + (html or tray._web.page_html), media_dir=Path(col.media.dir()),
+        width=width, height=height,
+    )
+    try:
+        page.wait_loaded()
+        tray._web.evals.clear()
+        yield page
+    finally:
+        page.close()
+
+
+def _keys(tray) -> list[str]:
+    return re.findall(r'data-lazy="(\d+)"', tray._web.page_html)
+
+
+def _replay(tray, pages) -> None:
+    for js in tray._web.evals:
+        for page in pages:
+            page.run_js(js + "; true")
+    tray._web.evals.clear()
+
+
+def _fill(tray, pages, keys) -> None:
+    tray._on_bridge_cmd("lazy_load:" + ",".join(keys))
+    _replay(tray, pages)
+
+
+def _fill_in_reading_order(tray, pages, keys) -> None:
+    """Fill chunk after chunk with the reader at the chunk being filled, as
+    the page's own requests would; ends back at the top."""
+    for i in range(0, len(keys), CHUNK):
+        for page in pages:
+            page.run_js(f"{_unit_js(keys[i])}.scrollIntoView({{block: 'center'}}); true")
+        spin(150)
+        _fill(tray, pages, keys[i:i + CHUNK])
+    for page in pages:
+        page.run_js("window.scrollTo(0, 0); true")
+    spin(150)
+
+
+def _unit_js(key) -> str:
+    return f"unitEl({js_str(str(key))})"
+
+
+def _boxes(page) -> dict[str, list[int]]:
+    """Every unit's box on the page, from the top left of its deck's cards."""
+    return page.run_js(
+        """(function() {
+            var boxes = {};
+            document.querySelectorAll('.card-chunk > *').forEach(function(unit) {
+                var r = unit.getBoundingClientRect();
+                var o = unit.closest('.deck-cards').getBoundingClientRect();
+                boxes[_selId(unit)] = [r.left - o.left, r.top - o.top, r.width, r.height]
+                    .map(Math.round);
+            });
+            return boxes;
+        })()"""
+    )
+
+
+def _intersecting(page) -> list[list[str]]:
+    """The pairs of units whose boxes intersect."""
+    return page.run_js(
+        """(function() {
+            var units = Array.from(document.querySelectorAll('.card-chunk > *'));
+            var boxes = units.map(function(u) { return u.getBoundingClientRect(); });
+            var pairs = [];
+            for (var i = 0; i < units.length; i++) {
+                for (var j = i + 1; j < units.length; j++) {
+                    var a = boxes[i], b = boxes[j];
+                    if (a.left < b.right - 1 && b.left < a.right - 1
+                            && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
+                        pairs.push([_selId(units[i]), _selId(units[j])]);
+                    }
+                }
+            }
+            return pairs;
+        })()"""
+    )
+
+
+def _interleaved(page) -> list[str]:
+    """The units that sit above the end of the chunk before theirs, and are
+    so inside that chunk's box."""
+    return page.run_js(
+        """Array.from(document.querySelectorAll('.card-chunk + .card-chunk > *'))
+            .filter(function(unit) {
+                var before = unit.parentNode.previousElementSibling;
+                return unit.getBoundingClientRect().top
+                    < before.getBoundingClientRect().bottom;
+            }).map(_selId)"""
+    )
+
+
+def _first_units_with_room_above(page) -> list[str]:
+    """The chunks' first units that would fit higher up, in a hole among the
+    cards of the chunks before: what dense packing across a seam rules out."""
+    chunks = page.run_js(
+        "Array.from(document.querySelectorAll('.card-chunk'))"
+        ".map(function(c) { return Array.from(c.children).map(_selId); })"
+    )
+    boxes = _boxes(page)
+    gap, row = page.run_js(
+        "(function(s) { return [parseFloat(s.rowGap), parseFloat(s.rowGap) + 10]; })"
+        "(getComputedStyle(document.querySelector('.card-chunk')))"
+    )
+    lefts = sorted({box[0] for box in boxes.values()})
+    right = max(box[0] + box[2] for box in boxes.values())
+    found = []
+    earlier: list[list[int]] = []
+    for chunk in chunks:
+        left, top, width, height = boxes[chunk[0]]
+        for y in range(int(gap), top, int(row)):
+            if earlier and any(
+                x + width <= right and not any(
+                    x < b[0] + b[2] + gap and b[0] < x + width + gap
+                    and y < b[1] + b[3] + gap and b[1] < y + height + gap
+                    for b in earlier
+                )
+                for x in lefts
+            ):
+                found.append(chunk[0])
+                break
+        earlier += [boxes[k] for k in chunk]
+    return found
+
+
+def _chunk_sizes(page) -> list[int]:
+    return page.run_js(
+        "Array.from(document.querySelectorAll('.card-chunk'))"
+        ".map(function(c) { return c.childElementCount; })"
+    )
+
+
+# ── The look of one grid ──
+
+
+@pytest.mark.parametrize("width, density", [
+    (700, ""), (1000, ""), (1500, ""), (1000, "compact"), (1000, "spacious"),
+])
+def test_chunks_pack_like_one_grid(seam_tray, fake_mw, monkeypatch, width, density):
+    """Filled in reading order, every card of the chunked deck is where the
+    browser puts it when the whole deck is one grid: in two, three and five
+    columns, and in each density."""
+    col = fake_mw.col
+    keys = _keys(seam_tray)
+    chunked = seam_tray._web.page_html
+    monkeypatch.setattr(builder_mod, "CHUNK_UNITS", CARDS)
+    seam_tray.set_deck_tree(deck_node(col, "Seam"), "Seam")
+    with _open(seam_tray, col, chunked, width) as page, \
+            _open(seam_tray, col, width=width) as one_grid:
+        assert _chunk_sizes(page) == [CHUNK] * 4 + [3]
+        assert _chunk_sizes(one_grid) == [CARDS]
+        for p in (page, one_grid):
+            p.run_js(f"setDensity({js_str(density)}); true")
+        _fill_in_reading_order(seam_tray, (page, one_grid), keys)
+        assert len(_interleaved(page)) >= 2
+        assert _first_units_with_room_above(page) == []
+        assert _boxes(page) == _boxes(one_grid)
+
+
+def test_placeholders_pack_like_one_grid_before_any_fill(seam_tray, fake_mw, monkeypatch):
+    col = fake_mw.col
+    chunked = seam_tray._web.page_html
+    monkeypatch.setattr(builder_mod, "CHUNK_UNITS", CARDS)
+    seam_tray.set_deck_tree(deck_node(col, "Seam"), "Seam")
+    with _open(seam_tray, col, chunked) as page, _open(seam_tray, col) as one_grid:
+        assert _boxes(page) == _boxes(one_grid)
+
+
+def test_chunk_far_from_the_window_interlocks_when_it_comes_near(seam_tray, fake_mw):
+    """Only chunks near the window are packed around their predecessor.
+    Scrolling brings the others in before they are seen."""
+    keys = _keys(seam_tray)
+    last_chunk = set(keys[4 * CHUNK:])
+    with _open(seam_tray, fake_mw.col, width=700, height=300) as page:
+        _fill(seam_tray, [page], keys[:3 * CHUNK])
+        before_last = _unit_js(keys[3 * CHUNK])
+        assert page.run_js(f"{before_last}.getBoundingClientRect().top") > 300 + 2000
+        _fill(seam_tray, [page], keys[3 * CHUNK:4 * CHUNK])
+        assert not set(_interleaved(page)) & last_chunk
+
+        page.run_js(f"{_unit_js(keys[-1])}.scrollIntoView(); true")
+        spin(300)
+        assert set(_interleaved(page)) & last_chunk
+        assert _intersecting(page) == []
+
+
+def _build_chunks(page, chunks) -> None:
+    """Replace the deck's cards by chunks of bare units with given spans:
+    (id, rows) or (id, rows, columns) each. They count as measured."""
+    page.run_js(
+        f"""(function(chunks) {{
+            var cards = document.querySelector('.deck-cards');
+            var width = String(cards.firstElementChild.clientWidth);
+            cards.replaceChildren.apply(cards, chunks.map(function(units) {{
+                var chunk = document.createElement('div');
+                chunk.className = 'card-chunk';
+                units.forEach(function(u) {{
+                    var unit = document.createElement('div');
+                    unit.className = 'card-frame';
+                    unit.id = 'card-' + u[0];
+                    unit.setAttribute('data-cid', u[0]);
+                    unit.style.gridRow = 'span ' + u[1];
+                    if (u[2]) unit.style.gridColumn = 'span ' + u[2];
+                    unit.setAttribute('data-measured-width', width);
+                    chunk.appendChild(unit);
+                }});
+                return chunk;
+            }}));
+            layoutAllGrids();
+        }})({js_str(chunks)}); true"""
+    )
+
+
+def test_hole_beside_a_long_card_is_found(seam_tray, fake_mw):
+    """The browser skips rows when a card does not fit: from a hole that is
+    too short it goes on where the nearest card crossing that row ends. In
+    the first chunk here a long card runs down column one and the third column
+    has a short hole over a long one; the second chunk's card is too tall for
+    the short hole and belongs in the long one."""
+    with _open(seam_tray, fake_mw.col) as page:
+        # long: column 1, rows 0-44. m1: column 2, rows 0-10. s1: column 3,
+        # rows 0-4. y: columns 2-3, rows 11-16, which leaves rows 5-10 of
+        # column 3 open. m2: column 2, rows 17-26. z: columns 2-3, rows 27-32,
+        # which leaves rows 17-26 of column 3 open.
+        _build_chunks(page, [
+            [("long", 45), ("m1", 11), ("s1", 5), ("y", 6, 2), ("m2", 10), ("z", 6, 2)],
+            [("n", 8)],
+        ])
+        boxes = _boxes(page)
+        assert boxes["n"][1] == boxes["m2"][1]
+        assert boxes["n"][0] == boxes["s1"][0]
+        assert _intersecting(page) == []
+
+
+def test_place_of_a_removed_card_goes_to_the_next_chunk(seam_tray, fake_mw):
+    """The first chunk is filled and ends in its half-wide card, with the
+    second chunk's placeholders around that. When the card is removed they
+    move up into its place."""
+    keys = _keys(seam_tray)
+    with _open(seam_tray, fake_mw.col) as page:
+        _fill(seam_tray, [page], keys[:CHUNK])
+        removed = _boxes(page)[keys[CHUNK - 1]]
+        page.run_js(f"removeCard({js_str(keys[CHUNK - 1])}); true")
+        boxes = _boxes(page)
+        assert keys[CHUNK - 1] not in boxes
+        assert any(
+            box[0] >= removed[0] and box[0] + box[2] <= removed[0] + removed[2]
+            and box[1] >= removed[1] and box[1] + box[3] <= removed[1] + removed[3]
+            for key, box in boxes.items() if key in keys[CHUNK:2 * CHUNK]
+        )
+        assert _intersecting(page) == []
+
+
+# ── No overlap ──
+
+
+def test_units_never_overlap_through_fills_edits_and_resizes(seam_tray, fake_mw):
+    col = fake_mw.col
+    keys = _keys(seam_tray)
+    with _open(seam_tray, col) as page:
+        def check(step: str) -> None:
+            spin(300)  # resize is debounced
+            assert _intersecting(page) == [], step
+            assert len(_boxes(page)) == CARDS - removed, step
+
+        removed = 0
+        check("placeholders")
+        _fill(seam_tray, [page], keys[2 * CHUNK:3 * CHUNK])
+        check("a chunk in the middle filled first")
+        _fill(seam_tray, [page], keys[:CHUNK] + keys[3 * CHUNK:])
+        check("the chunks around it filled")
+        _fill(seam_tray, [page], keys[CHUNK:2 * CHUNK])
+        check("everything filled")
+        assert _interleaved(page)
+
+        nid = col.get_card(int(keys[1])).nid
+        note = col.get_note(nid)
+        note["Front"] = _lines(30)
+        col.update_note(note)
+        seam_tray.refresh_note(col, nid, note.card_ids())
+        _replay(seam_tray, [page])
+        check("a short card of the first chunk replaced by a tall one")
+
+        page.run_js(
+            f"placeUnit(document.querySelector('.deck-cards'), {_unit_js(keys[7])},"
+            f" {_unit_js(keys[20])}); true"
+        )
+        check("a wide card moved from the first chunk's end into the third")
+
+        page.run_js(f"removeCard({js_str(keys[14])}); true")
+        removed = 1
+        check("a half-wide card removed from the second chunk's end")
+
+        for key in keys[:CHUNK - 1] + keys[CHUNK:CHUNK + 3]:
+            page.run_js(
+                f"placeUnit(document.querySelector('.deck-cards'), {_unit_js(key)},"
+                f" {_unit_js(keys[3 * CHUNK])}); true"
+            )
+        assert max(_chunk_sizes(page)) <= 2 * CHUNK
+        assert len(_chunk_sizes(page)) == 5  # one emptied and dropped, one split
+        check("cards moved until a chunk ran empty and another was split")
+
+        page.view.resize(1500, _TALL_WINDOW)
+        check("five columns")
+        assert _interleaved(page)
+        page.view.resize(700, _TALL_WINDOW)
+        check("two columns")
+        page.run_js("setDensity('compact'); true")
+        check("compact density")
+        assert _interleaved(page)
+        page.view.resize(1000, _TALL_WINDOW)
+        page.run_js("setDensity('spacious'); true")
+        check("spacious density")
+        assert _interleaved(page)
+        page.run_js("setDensity(''); true")
+        check("back to the first width and density")
+        assert _interleaved(page)
+
+
+def test_note_group_showing_its_cards_pushes_the_next_chunk_clear(
+    fake_mw, fake_webview_cls, monkeypatch
+):
+    monkeypatch.setattr(builder_mod, "CHUNK_UNITS", 4)
+    col = fake_mw.col
+    for i in range(10):
+        note = col.new_note(col.models.by_name("Basic (and reversed card)"))
+        note["Front"], note["Back"] = SHAPES[i % 6], f"back {i}"
+        col.add_note(note, col.decks.id("Notes"))
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.display_mode = "notes"
+    tray.set_deck_tree(deck_node(col, "Notes"), "Notes")
+    keys = _keys(tray)
+    with _open(tray, col) as page:
+        _fill(tray, [page], keys)
+        before = _boxes(page)
+        page.run_js(f"{_unit_js(keys[3])}.querySelector('.note-cards-toggle').click(); true")
+        request, = [c for c in page.drain_pycmds() if c.startswith("lazy_load_note_cards:")]
+        tray._on_bridge_cmd(request)
+        _replay(tray, [page])
+        after = _boxes(page)
+        assert after[keys[3]][3] > before[keys[3]][3]
+        assert _intersecting(page) == []
+    tray.cleanup()
+
+
+# ── What may move ──
+
+
+def test_change_in_the_chunk_before_moves_no_filled_card_against_the_others(
+    seam_tray, fake_mw
+):
+    """The second chunk's cards are filled and interleaved with the first
+    chunk's end. When a card of the first chunk grows, they move down as one
+    group, just clear of it; the third chunk's placeholders are packed anew."""
+    col = fake_mw.col
+    keys = _keys(seam_tray)
+    second = keys[CHUNK:2 * CHUNK]
+    with _open(seam_tray, col) as page:
+        _fill(seam_tray, [page], keys[:2 * CHUNK])
+        before = _boxes(page)
+        assert set(_interleaved(page)) & set(second)
+
+        nid = col.get_card(int(keys[3])).nid
+        note = col.get_note(nid)
+        note["Front"] = _lines(40)
+        col.update_note(note)
+        seam_tray.refresh_note(col, nid, note.card_ids())
+        _replay(seam_tray, [page])
+
+        after = _boxes(page)
+        assert after[keys[3]][3] > before[keys[3]][3] + 300
+        steps = {(after[k][0] - before[k][0], after[k][1] - before[k][1]) for k in second}
+        assert len(steps) == 1
+        (across, down), = steps
+        assert across == 0 and down > 0
+        assert _intersecting(page) == []
+        # One row higher and the group would be in the first chunk's cards.
+        row = page.run_js(
+            "parseFloat(getComputedStyle(document.querySelector('.card-chunk')).rowGap) + 10"
+        )
+        first = [after[k] for k in keys[:CHUNK]]
+        assert any(
+            a[0] < b[0] + b[2] and b[0] < a[0] + a[2]
+            and a[1] - row < b[1] + b[3] and b[1] < a[1] - row + a[3]
+            for a in (after[k] for k in second) for b in first
+        )
+
+
+def test_group_that_lost_its_holes_is_packed_anew(seam_tray, fake_mw):
+    """The same change in a window so low that the group would have to go
+    down by more than its height: it would leave a blank window behind, and
+    the second chunk is packed around the first one's new end instead."""
+    col = fake_mw.col
+    keys = _keys(seam_tray)
+    second = keys[CHUNK:2 * CHUNK]
+    with _open(seam_tray, col, height=300) as page:
+        _fill(seam_tray, [page], keys[:2 * CHUNK])
+        before = _boxes(page)
+        nid = col.get_card(int(keys[3])).nid
+        note = col.get_note(nid)
+        note["Front"] = _lines(40)
+        col.update_note(note)
+        seam_tray.refresh_note(col, nid, note.card_ids())
+        _replay(seam_tray, [page])
+        after = _boxes(page)
+        steps = {(after[k][0] - before[k][0], after[k][1] - before[k][1]) for k in second}
+        assert len(steps) > 1
+        assert keys[CHUNK] not in _first_units_with_room_above(page)
+        assert _intersecting(page) == []
+        assert page.run_js("document.querySelectorAll('.interlock-pinned').length") == 0
+
+
+def test_filled_chunk_follows_a_chunk_that_got_shorter(seam_tray, fake_mw):
+    """The second chunk is two full-width cards under the first chunk's longest. When
+    that one is removed there is no placeholder to put in its place, and the
+    two go up as one group until the upper one touches."""
+    with _open(seam_tray, fake_mw.col) as page:
+        _build_chunks(page, [
+            [("top", 5, 3), ("longest", 20), ("short", 10), ("shorter", 6)],
+            [("wide", 6, 3), ("under", 5, 3)],
+        ])
+        before = _boxes(page)
+        assert before["wide"][1] > before["longest"][1] + before["longest"][3]
+        page.run_js("removeCard('longest'); true")
+        after = _boxes(page)
+        steps = {after[k][1] - before[k][1] for k in ("wide", "under")}
+        assert len(steps) == 1 and steps.pop() < 0
+        assert after["under"][1] > after["wide"][1]
+        gap = page.run_js(
+            "parseFloat(getComputedStyle(document.querySelector('.card-chunk')).rowGap)"
+        )
+        assert after["wide"][1] - (after["short"][1] + after["short"][3]) == gap
+        assert _intersecting(page) == []
+
+
+def test_reading_down_moves_no_card_that_was_shown(seam_tray, fake_mw):
+    """The page fills itself as it is scrolled; a filled card seen at one
+    stop is at the same place on the page at every later one."""
+    with _open(seam_tray, fake_mw.col, height=500) as page:
+        seen: dict[str, list[int]] = {}
+        moved = []
+        for _ in range(60):
+            page.pump_bridge(seam_tray, settle_ms=120)
+            shown = page.run_js(
+                """(function() {
+                    var shown = {};
+                    document.querySelectorAll('.card-chunk > :not(.card-placeholder)')
+                        .forEach(function(unit) {
+                            var r = unit.getBoundingClientRect();
+                            if (r.bottom <= 0 || r.top >= innerHeight) return;
+                            shown[_selId(unit)] = [Math.round(r.left),
+                                                   Math.round(r.top + scrollY)];
+                        });
+                    return shown;
+                })()"""
+            )
+            moved += [k for k, at in shown.items() if seen.get(k, at) != at]
+            seen.update(shown)
+            if page.run_js("scrollY + innerHeight >= document.documentElement.scrollHeight"):
+                break
+            page.run_js("window.scrollBy(0, 300); true")
+        else:
+            pytest.fail("never reached the end of the page")
+        assert len(seen) == CARDS
+        assert moved == []
+        assert _interleaved(page)
+        assert _intersecting(page) == []
+
+
+def test_fill_above_the_window_keeps_the_readers_place(seam_tray, fake_mw):
+    """The reader is in the last chunks, which are filled; the chunks above
+    are then filled and grow. The card at the top of the window stays put."""
+    keys = _keys(seam_tray)
+    with _open(seam_tray, fake_mw.col, height=500) as page:
+        _fill(seam_tray, [page], keys[3 * CHUNK:])
+        anchor = _unit_js(keys[3 * CHUNK + 5])
+        page.run_js(f"{anchor}.scrollIntoView(); window.scrollBy(0, -40); true")
+        spin(300)
+        top = page.run_js(f"{anchor}.getBoundingClientRect().top")
+        assert 0 <= top < 100
+        scrolled = page.run_js("scrollY")
+
+        _fill(seam_tray, [page], keys[2 * CHUNK:3 * CHUNK])
+        assert page.run_js(f"{anchor}.getBoundingClientRect().top") == pytest.approx(top, abs=1)
+        _fill(seam_tray, [page], keys[:2 * CHUNK])
+        spin(300)
+        assert page.run_js(f"{anchor}.getBoundingClientRect().top") == pytest.approx(top, abs=1)
+        assert page.run_js("scrollY") > scrolled + 500
+        assert _intersecting(page) == []
+
+
+# ── Pointer and keyboard across a seam ──
+
+# The element the pointer is over at the middle of a unit, scrolled into view.
+_UNDER_POINTER_JS = """(function(unit) {
+    unit.scrollIntoView({block: 'center'});
+    var r = unit.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+})"""
+
+
+def _seam_units(page, keys) -> list[str]:
+    """The units inside two chunk boxes at once: the second chunk's own that
+    sit in the first chunk, and the first chunk's from there down."""
+    interleaved = [k for k in _interleaved(page) if k in keys[CHUNK:2 * CHUNK]]
+    assert len(interleaved) >= 2
+    boxes = _boxes(page)
+    top = min(boxes[k][1] for k in interleaved)
+    under = [k for k in keys[:CHUNK] if boxes[k][1] + boxes[k][3] > top]
+    assert under
+    return interleaved + under
+
+
+def _point_and(page, key, event_js: str) -> None:
+    """Send an event to whatever is under the pointer at the unit's middle."""
+    page.run_js(f"{_UNDER_POINTER_JS}({_unit_js(key)}).dispatchEvent({event_js}); true")
+
+
+def test_pointer_reaches_every_card_in_overlapping_chunk_boxes(seam_tray, fake_mw):
+    keys = _keys(seam_tray)
+    with _open(seam_tray, fake_mw.col, height=600) as page:
+        _fill_in_reading_order(seam_tray, [page], keys)
+        page.run_js(f"{_unit_js(keys[-1])}.scrollIntoView(); true")
+        spin(300)  # the chunks that were far follow
+        units = _seam_units(page, keys)
+        hit = {
+            key: page.run_js(
+                f"(function(el) {{ var u = el && el.closest('.card-chunk > *');"
+                f" return u ? _selId(u) : String(el && el.className); }})"
+                f"({_UNDER_POINTER_JS}({_unit_js(key)}))"
+            )
+            for key in units
+        }
+        assert hit == {key: key for key in units}
+
+
+def test_clicks_select_and_open_cards_across_a_seam(seam_tray, fake_mw):
+    keys = _keys(seam_tray)
+    click = "new MouseEvent('click', {bubbles: true, cancelable: true, %s})"
+    with _open(seam_tray, fake_mw.col) as page:
+        _fill_in_reading_order(seam_tray, [page], keys)
+        units = _seam_units(page, keys)
+        inside, under = units[0], units[-1]
+        page.drain_pycmds()
+
+        _point_and(page, inside, click % "")
+        assert page.drain_pycmds() == [f"card_detail:{inside}"]
+
+        page.run_js("setEditMode(true); true")
+        _point_and(page, under, click % "ctrlKey: true")
+        selected = "Array.from(_selected).sort()"
+        assert page.run_js(selected) == [under]
+        _point_and(page, inside, click % "shiftKey: true")
+        first, last = sorted((keys.index(under), keys.index(inside)))
+        assert page.run_js(selected) == sorted(keys[first:last + 1])
+        assert page.run_js(
+            "Array.from(document.querySelectorAll('.selected')).map(_selId).sort()"
+        ) == sorted(keys[first:last + 1])
+        assert page.drain_pycmds() == []
+
+        page.run_js("clearSelection(); true")
+        page.run_js(
+            f"{_UNDER_POINTER_JS}({_unit_js(inside)}); (function(btn) {{"
+            f" var r = btn.getBoundingClientRect();"
+            f" document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)"
+            f".dispatchEvent({click % ''}); }})"
+            f"({_unit_js(inside)}.querySelector('.card-menu-btn')); true"
+        )
+        assert page.run_js(
+            "Array.from(document.querySelectorAll('.card-menu.open'))"
+            ".map(function(m) { return _selId(m.closest('.card-chunk > *')); })"
+        ) == [inside]
+        assert page.drain_pycmds() == []
+
+
+def test_card_in_a_seam_is_dragged_to_a_deck_header(seam_tray, fake_mw):
+    keys = _keys(seam_tray)
+    drag = "new DragEvent(%s, {bubbles: true, cancelable: true, dataTransfer: new DataTransfer()})"
+    with _open(seam_tray, fake_mw.col) as page:
+        _fill_in_reading_order(seam_tray, [page], keys)
+        inside = _seam_units(page, keys)[0]
+        page.run_js("setEditMode(true); true")
+        page.drain_pycmds()
+        _point_and(page, inside, drag % "'dragstart'")
+        assert page.run_js("_dragCids") == inside
+        # Over another card of the seam there is nothing to drop on.
+        under = _seam_units(page, keys)[-1]
+        page.run_js(
+            f"window._over = {drag % repr('dragover')};"
+            f" {_UNDER_POINTER_JS}({_unit_js(under)}).dispatchEvent(_over); true"
+        )
+        assert page.run_js("_over.dataTransfer.dropEffect") == "none"
+        page.run_js(
+            f"document.querySelector('.deck-header, .root-header').dispatchEvent({drag % repr('drop')});"
+            " true"
+        )
+        moves = [c for c in page.drain_pycmds() if c.startswith("move_cards:")]
+        assert len(moves) == 1 and moves[0].endswith(f":{inside}")
+
+
+def _press(page, key: str) -> None:
+    page.run_js(
+        "document.dispatchEvent(new KeyboardEvent('keydown', "
+        f"{{key: {js_str(key)}, bubbles: true, cancelable: true}})); true"
+    )
+
+
+def test_arrow_keys_follow_what_is_seen_across_a_seam(seam_tray, fake_mw):
+    """Up and down go by position: from a card of the second chunk that sits
+    in a hole of the first, up is the first chunk's card above it, and down
+    from there comes back. Left and right go by deck order."""
+    keys = _keys(seam_tray)
+    with _open(seam_tray, fake_mw.col) as page:
+        _fill_in_reading_order(seam_tray, [page], keys)
+        boxes = _boxes(page)
+        inside = _seam_units(page, keys)[0]
+
+        def focus_after(key: str, start: str) -> str:
+            page.run_js(f"_kbSetFocus({_unit_js(start)}); true")
+            _press(page, key)
+            return page.run_js("_kbFocusId")
+
+        def column_mates(key: str) -> list[str]:
+            left, _, width, _ = boxes[key]
+            middle = left + width / 2
+            return [k for k, b in boxes.items() if b[0] <= middle <= b[0] + b[2] and k != key]
+
+        above = max(
+            (k for k in column_mates(inside) if boxes[k][1] < boxes[inside][1]),
+            key=lambda k: boxes[k][1],
+        )
+        assert above in keys[:CHUNK]
+        assert focus_after("ArrowUp", inside) == above
+        assert focus_after("ArrowDown", above) == inside
+        assert page.run_js(
+            "Array.from(document.querySelectorAll('.kb-focus')).map(_selId)"
+        ) == [inside]
+
+        assert focus_after("ArrowRight", keys[CHUNK - 1]) == keys[CHUNK]
+        assert focus_after("ArrowLeft", keys[CHUNK]) == keys[CHUNK - 1]
+
+
+# ── Chunk upkeep ──
+
+
+def test_spacers_are_not_units_of_the_page(seam_tray, fake_mw):
+    keys = _keys(seam_tray)
+    with _open(seam_tray, fake_mw.col) as page:
+        _fill_in_reading_order(seam_tray, [page], keys)
+        assert page.run_js(
+            "Array.from(document.querySelectorAll('.card-chunk + .card-chunk'))"
+            ".every(function(c) { return c.shadowRoot.querySelectorAll('div').length > 0; })"
+        )
+        assert _chunk_sizes(page) == [CHUNK] * 4 + [3]
+        assert page.run_js("Array.from(document.querySelectorAll('.card-chunk > *')).map(_selId)") == keys
+        assert page.run_js("_detailUnits().map(_selId)") == keys
+        assert page.run_js("unitIds(false)") == keys
+        page.run_js("setEditMode(true); selectAll(); true")
+        assert page.run_js("Array.from(_selected)") == keys
+        assert page.run_js("document.querySelectorAll('.selected').length") == CARDS
+
+
+def test_split_and_dropped_chunks_stay_interlocked(seam_tray, fake_mw):
+    """Cards move out of the first two chunks into the fourth until the first
+    is gone and the fourth is split. Nothing overlaps, and once every card is
+    packed anew (a density change and back) every chunk that remains starts
+    in the highest hole of the chunks before it."""
+    col = fake_mw.col
+    keys = _keys(seam_tray)
+    moved = keys[:CHUNK] + keys[CHUNK:CHUNK + 3]
+    order = keys[CHUNK + 3:3 * CHUNK] + moved + keys[3 * CHUNK:]
+    with _open(seam_tray, col) as page:
+        _fill_in_reading_order(seam_tray, [page], keys)
+        for key in moved:
+            page.run_js(
+                f"placeUnit(document.querySelector('.deck-cards'), {_unit_js(key)},"
+                f" {_unit_js(keys[3 * CHUNK])}); true"
+            )
+        assert _chunk_sizes(page) == [5, CHUNK, 9, 10, 3]
+        assert page.run_js(
+            "Array.from(document.querySelectorAll('.card-chunk > *')).map(_selId)"
+        ) == order
+        assert _intersecting(page) == []
+        # The chunk that is now the first starts at the top like any first.
+        assert _boxes(page)[order[0]][:2] == [14, 14]
+
+        page.run_js("setDensity('compact'); true")
+        page.run_js("setDensity(''); true")
+        assert _intersecting(page) == []
+        assert _interleaved(page)
+        assert _first_units_with_room_above(page) == []
+
+
+def test_chunk_whose_predecessor_ran_empty_starts_at_the_top(seam_tray, fake_mw):
+    keys = _keys(seam_tray)
+    with _open(seam_tray, fake_mw.col) as page:
+        _fill_in_reading_order(seam_tray, [page], keys)
+        assert _boxes(page)[keys[CHUNK]][1] > 14
+        for key in keys[:CHUNK]:
+            page.run_js(f"removeCard({js_str(key)}); true")
+        assert _chunk_sizes(page) == [CHUNK] * 3 + [3]
+        assert _boxes(page)[keys[CHUNK]][:2] == [14, 14]
+        assert _intersecting(page) == []
+
+
+def test_deck_of_one_chunk_is_left_as_it_was(seam_tray, fake_mw, monkeypatch):
+    col = fake_mw.col
+    monkeypatch.setattr(builder_mod, "CHUNK_UNITS", CARDS)
+    seam_tray.set_deck_tree(deck_node(col, "Seam"), "Seam")
+    with _open(seam_tray, col) as page:
+        _fill_in_reading_order(seam_tray, [page], _keys(seam_tray))
+        assert page.run_js(
+            "(function(c) { return [document.querySelectorAll('.card-chunk').length,"
+            " c.shadowRoot, c.getAttribute('style'),"
+            " document.querySelectorAll('.interlock-pinned').length]; })"
+            "(document.querySelector('.card-chunk'))"
+        ) == [1, None, None, 0]

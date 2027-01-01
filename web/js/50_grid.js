@@ -38,6 +38,7 @@ function layoutGrid(chunk) {
     var stale = Array.from(chunk.children).filter(function(unit) {
         return unit.getAttribute(_measuredAttr) !== width;
     });
+    chunkChanged(chunk);
     if (stale.length === 0) return;
     _measureUnits(chunk, stale);
     stale.forEach(function(unit) {
@@ -103,6 +104,7 @@ function layoutAllGrids() {
 /* Every card changed size. */
 function remeasureAllGrids() {
     document.querySelectorAll('.card-chunk > *').forEach(forgetMeasurement);
+    chunksRemeasured();
     layoutAllGrids();
 }
 
@@ -154,5 +156,6 @@ window.addEventListener('resize', function() {
    deck has tens of thousands of them. */
 document.fonts.addEventListener('loadingdone', function() {
     document.querySelectorAll('.card-chunk > :not(.card-placeholder)').forEach(forgetMeasurement);
+    chunksRemeasured();
     layoutAllGrids();
 });

@@ -470,7 +470,16 @@ body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18p
     grid-auto-flow: dense;
     gap: var(--grid-gap);
 }
-.card-chunk + .card-chunk { margin-top: var(--grid-gap); }
+/* A chunk that interlocks with the one before it (48_interlock.js) starts
+   --interlock-rows grid rows above that chunk's end. */
+.card-chunk + .card-chunk {
+    margin-top: calc(var(--grid-gap) - var(--interlock-rows, 0) * (var(--grid-gap) + 10px));
+}
+/* A unit kept in its cell while its chunk is packed around a new outline. */
+.card-chunk > .interlock-pinned {
+    grid-row: var(--pin-row) / span var(--pin-rows) !important;
+    grid-column: var(--pin-column) / span var(--pin-columns) !important;
+}
 .deck-cards:empty { display: none; }
 /* A deferred body must stay visible (and sized) so the mount observer can
    see it coming — even before it holds anything. */

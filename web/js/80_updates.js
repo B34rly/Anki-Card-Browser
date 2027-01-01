@@ -72,7 +72,7 @@ function _removeUnit(el, id) {
         if (!el.closest('.note-cards-body')) forgetUnit(id);
         var chunk = el.closest('.card-chunk');
         el.remove();
-        if (chunk) dropEmptyChunk(chunk);
+        if (chunk && !dropEmptyChunk(chunk)) layoutGrid(chunk);
     }
     /* Purge the vanished unit from the selection, or the bar keeps a wrong
        count, plain clicks stay in toggle mode, and a later drag would move

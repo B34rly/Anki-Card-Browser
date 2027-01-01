@@ -21,7 +21,9 @@ function placeUnit(cards, unit, anchor) {
 /* Remove *chunk* if it holds no units; returns whether it did. */
 function dropEmptyChunk(chunk) {
     if (chunk.childElementCount > 0) return false;
+    var next = chunk.nextElementSibling;
     chunk.remove();
+    if (next) chunkSeamChanged(next);
     return true;
 }
 
