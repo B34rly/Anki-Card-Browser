@@ -41,6 +41,9 @@ other add-ons show up automatically without a full reload.
 - **Find duplicates** — Anki's own Find Duplicates dialog, from the button
   beside undo / redo; click a group there to see its notes here, across all
   decks.
+- **Filtered deck from a search** — `Ctrl+G` (or the ☆ menu) opens Anki's
+  Filtered Deck dialog on the search being shown, within the deck being shown;
+  `Ctrl+Alt+G` makes it the deck's second filter.
 - **Sidebar tree** — a **Decks** section with a collapsible tree of your
   subdecks; click one to jump to it, and it highlights as you scroll. Collapse
   state is remembered. Around it, the sections of Anki's own browser

@@ -95,6 +95,11 @@ def open_saved_search_menu(widget, anchor_btn) -> None:
     save_act.setEnabled(bool(widget.current_search()))
     save_act.triggered.connect(lambda: _save_current(widget, col))
 
+    # The key is text after a tab, not a shortcut of the action: the menu
+    # outlives its popup, and a second binding would make Ctrl+G ambiguous.
+    deck_act = menu.addAction("Create filtered deck…\tCtrl+G")
+    deck_act.triggered.connect(lambda: widget.create_filtered_deck())
+
     if saved:
         remove_menu = menu.addMenu("Remove")
         for name in saved:

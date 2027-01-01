@@ -116,6 +116,16 @@ var KEYMAP = [
      prevent: true,
      run: function() { _cmd('focus_search:1'); }},
 
+    /* The search is the Qt toolbar's, so the viewer opens the dialog; with
+       Alt the search becomes the deck's second filter, as in Anki. */
+    {hint: 'Ctrl+G', desc: 'Filtered deck from the search (+Alt: as its second filter)', ctx: ['grid'],
+     match: function(e) {
+         return (e.ctrlKey || e.metaKey) && !e.shiftKey
+             && (e.key.toLowerCase() === 'g' || e.code === 'KeyG');
+     },
+     prevent: true,
+     run: function(e) { _cmd('filtered_deck:' + (e.altKey ? 2 : 1)); }},
+
     {hint: '← → ↑ ↓', desc: 'Move focus', ctx: ['grid'],
      match: function(e) {
          return _plain(e, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);

@@ -152,6 +152,14 @@ def build_search_row(widget) -> QWidget:
     shortcut = QShortcut(QKeySequence.StandardKey.Find, widget)
     shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
     shortcut.activated.connect(widget._focus_search)
+    # Anki's browser keys for a filtered deck from the search (the page JS
+    # bridges the same); with Alt it becomes the deck's second filter.
+    for keys, second in (("Ctrl+G", False), ("Ctrl+Alt+G", True)):
+        shortcut = QShortcut(QKeySequence(keys), widget)
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        shortcut.activated.connect(
+            lambda second=second: widget.create_filtered_deck(second)
+        )
 
     sep1 = QLabel("│")
     sep1.setObjectName("filterLabel")

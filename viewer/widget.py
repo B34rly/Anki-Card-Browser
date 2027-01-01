@@ -7,6 +7,7 @@ hold one concern:
 
     filtering.FilteringMixin        filter toolbar: search, chips, sort
     duplicates.FindDuplicatesMixin  Anki's Find Duplicates, shown here
+    filtered_deck.FilteredDeckMixin a filtered deck from the current search
     auto_refresh.AutoRefreshMixin   structural-change and sync refresh
     undo.UndoMixin                  undo / redo buttons
 """
@@ -25,6 +26,7 @@ from ..decks import find_deck_node, get_top_level_decks
 from ..tray import CardTray
 from .auto_refresh import AutoRefreshMixin
 from .duplicates import FindDuplicatesMixin
+from .filtered_deck import FilteredDeckMixin
 from .filter_bar import build_filter_panel
 from .filtering import FilteringMixin
 from .layout import build_deck_panel, build_search_row, build_view_row
@@ -41,7 +43,8 @@ from .undo import UndoMixin
 
 
 class CardBrowserWidget(
-    QWidget, FilteringMixin, FindDuplicatesMixin, AutoRefreshMixin, UndoMixin,
+    QWidget, FilteringMixin, FindDuplicatesMixin, FilteredDeckMixin,
+    AutoRefreshMixin, UndoMixin,
 ):
     """Core browser widget: deck dropdown, sidebar tree, filter toolbar, and card tray.
 
@@ -97,6 +100,7 @@ class CardBrowserWidget(
         self.tray.search_failed.connect(self._on_search_failed)
         self.tray.sort_requested.connect(self._on_sort_requested)
         self.tray.search_focus_requested.connect(self._focus_search)
+        self.tray.filtered_deck_requested.connect(self.create_filtered_deck)
         self.tray.clear_filters_requested.connect(self._clear_all_filters)
         right_layout.addWidget(self.tray, 1)
 

@@ -101,6 +101,10 @@ class CardTray(
     # The page asked for the toolbar's search box (Ctrl+F or / in the grid)
     search_focus_requested = pyqtSignal()
 
+    # The page asked for a filtered deck from the current search (Ctrl+G;
+    # True with Alt held: as the deck's second filter)
+    filtered_deck_requested = pyqtSignal(bool)
+
     # The page's empty-state "Clear all filters" button was clicked
     clear_filters_requested = pyqtSignal()
 
@@ -349,6 +353,9 @@ class CardTray(
     def _on_focus_search(self, col, payload: str) -> None:
         self.search_focus_requested.emit()
 
+    def _on_filtered_deck(self, col, payload: str) -> None:
+        self.filtered_deck_requested.emit(payload == "2")
+
     def _on_clear_filters(self, col, payload: str) -> None:
         self.clear_filters_requested.emit()
 
@@ -362,6 +369,7 @@ class CardTray(
         "visible_section": _on_visible_section,
         "filter_tag": _on_filter_tag,
         "focus_search": _on_focus_search,
+        "filtered_deck": _on_filtered_deck,
         "clear_filters": _on_clear_filters,
         "set_collapsed": ViewPrefsMixin._on_set_collapsed,
         "sort": _on_sort,

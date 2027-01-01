@@ -1,7 +1,8 @@
 """Card search through Anki's own engine.
 
 Every query the user types is Anki search syntax, parsed and run by the
-collection exactly as Anki's browser would: find_cards runs one within a deck,
+collection exactly as Anki's browser would: find_cards runs one within a deck
+(scoped_search is that search as a string, for handing to Anki's dialogs),
 check_search and InvalidSearch report a query Anki rejects in Anki's words,
 and highlight_patterns reads a query's plain-text terms back so the page can
 mark them.
@@ -44,6 +45,24 @@ def check_search(col, query: str) -> None:
         raise InvalidSearch(err) from err
 
 
+def scoped_search(col, query: str, deck_id: int) -> str:
+    """Anki's search string for *query* within *deck_id* and its subdecks.
+
+    Deck id 0 is the whole collection. An empty *query* is every card of
+    the deck; Anki writes every card of the collection as ``deck:*``.
+    Raises InvalidSearch with Anki's message when Anki cannot parse the
+    query.
+    """
+    # Anki would add its ``deck:*`` for an empty query next to the deck.
+    nodes: list[str | SearchNode] = [query] if query or not deck_id else []
+    if deck_id:
+        nodes.insert(0, SearchNode(deck=col.decks.name(deck_id)))
+    try:
+        return col.build_search_string(*nodes)
+    except _REJECTED as err:
+        raise InvalidSearch(err) from err
+
+
 def find_cards(col, query: str, deck_id: int) -> set[int]:
     """Ids of the cards matching *query* within *deck_id* and its subdecks.
 
@@ -54,11 +73,9 @@ def find_cards(col, query: str, deck_id: int) -> set[int]:
 
     Raises InvalidSearch with Anki's message when Anki rejects the query.
     """
-    nodes: list[str | SearchNode] = [query]
-    if deck_id:
-        nodes.insert(0, SearchNode(deck=col.decks.name(deck_id)))
+    search = scoped_search(col, query, deck_id)
     try:
-        return set(col.find_cards(col.build_search_string(*nodes)))
+        return set(col.find_cards(search))
     except _REJECTED as err:
         raise InvalidSearch(err) from err
 
