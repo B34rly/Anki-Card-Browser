@@ -24,6 +24,12 @@ def open_add_cards(deck_id: int) -> None:
     dialogs.open("AddCards", mw)
 
 
+def open_export_deck(deck_id: int) -> None:
+    """Open Anki's Export dialog with *deck_id* chosen (what the deck list's
+    gear menu > Export does)."""
+    mw.onExport(did=DeckId(deck_id))
+
+
 def prompt_new_subdeck(parent, parent_name: str, title: str = "New Subdeck") -> bool:
     """Prompt for a name and create a subdeck under *parent_name*."""
     col = mw.col

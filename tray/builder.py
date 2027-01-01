@@ -434,6 +434,7 @@ class PageBuilder:
             f'<button onclick="plusAction(event,\'add_sibling_subdeck\',{deck_id})">Add sibling subdeck…</button>'
             f'<hr class="plus-menu-sep">'
             f'<button onclick="plusAction(event,\'rename_deck\',{deck_id})">Rename deck…</button>'
+            f'<button onclick="plusAction(event,\'export_deck\',{deck_id})">Export deck…</button>'
             f'<button class="plus-menu-danger" onclick="plusAction(event,\'delete_deck\',{deck_id})">Delete deck…</button>'
             f'</div>'
         )
@@ -465,6 +466,8 @@ class PageBuilder:
             f'<div class="plus-menu" id="plus-menu-{root_deck_id}">'
             f'<button onclick="plusAction(event,\'add_card\',{root_deck_id})">Add card…</button>'
             f'<button onclick="plusAction(event,\'add_subdeck\',{root_deck_id})">Add child subdeck…</button>'
+            f'<hr class="plus-menu-sep">'
+            f'<button onclick="plusAction(event,\'export_deck\',{root_deck_id})">Export deck…</button>'
             f'</div>'
         )
         return (

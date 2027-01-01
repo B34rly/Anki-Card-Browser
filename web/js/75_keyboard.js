@@ -47,6 +47,12 @@ function _ctrlAlt(e, letter) {
         && (e.key.toLowerCase() === letter || e.code === 'Key' + letter.toUpperCase());
 }
 
+/* Ctrl/Cmd+Shift+letter, as in Anki's browser. */
+function _ctrlShift(e, letter) {
+    return (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey
+        && e.key.toLowerCase() === letter;
+}
+
 function _escapeAction() {
     /* One cascade, nearest layer first: help sheet → step out of an edit
        field → close the overlay → clear the focus ring and selection. */
@@ -170,10 +176,7 @@ var KEYMAP = [
      run: function() { _kbBulk('toggle_mark'); }},
 
     {hint: 'Ctrl+Shift+G', desc: 'Grade now', ctx: ['grid'], edit: true,
-     match: function(e) {
-         return (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey
-             && e.key.toLowerCase() === 'g';
-     },
+     match: function(e) { return _ctrlShift(e, 'g'); },
      prevent: true,
      run: function() { _kbBulk('grade_now'); }},
 
@@ -191,6 +194,11 @@ var KEYMAP = [
          var id = _kbFocused();
          if (id !== null) _cmd('create_copy:' + id);
      }},
+
+    {hint: 'Ctrl+Shift+E', desc: 'Export notes', ctx: ['grid'], edit: true,
+     match: function(e) { return _ctrlShift(e, 'e'); },
+     prevent: true,
+     run: function() { _kbBulk('export_notes'); }},
 
     {hint: 'Del', desc: 'Delete', ctx: ['grid'], edit: true,
      match: function(e) { return _plain(e, ['Delete']); },

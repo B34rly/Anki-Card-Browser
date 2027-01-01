@@ -1,5 +1,5 @@
 """Deck-level bridge commands for CardTray: the deck header's review buttons
-and its "+" menu (add card, add/rename/delete deck).
+and its "+" menu (add card, add/rename/delete/export deck).
 
 DeckCommandsMixin only orchestrates: prompts and deck mutations live in
 decks/ops.py, and a structural change is reported to the viewer, which
@@ -17,6 +17,7 @@ from aqt.qt import QMessageBox
 from ..decks.ops import (
     confirm_delete_deck,
     open_add_cards,
+    open_export_deck,
     prompt_new_subdeck,
     prompt_rename_deck,
 )
@@ -95,3 +96,6 @@ class DeckCommandsMixin:
     def _on_delete_deck(self, col, payload: str) -> None:
         if confirm_delete_deck(self, int(payload)):
             self._notify_tree_changed()
+
+    def _on_export_deck(self, col, payload: str) -> None:
+        open_export_deck(int(payload))

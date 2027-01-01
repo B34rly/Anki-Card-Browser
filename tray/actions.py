@@ -33,6 +33,7 @@ CARD_ACTIONS = (
     "suspend", "unsuspend", "review_now", "bury", "unbury", "forget",
     "set_due", "grade_now", "reposition", "add_tag", "remove_tag",
     "toggle_mark", "change_deck", "change_notetype", "create_copy",
+    "export_notes",
 )
 
 
@@ -362,6 +363,17 @@ def open_create_copy(col, cids) -> None:
     """
     card = col.get_card(CardId(int(cids[0])))
     dialogs.open("AddCards", mw).set_note(card.note(), card.current_deck_id())
+
+
+def open_export_notes(parent, col, cids) -> None:
+    """Open Anki's Export dialog for the notes behind *cids* (Anki's
+    Notes > Export Notes). The dialog does the export; nothing changes here.
+    """
+    from aqt.import_export.exporting import ExportDialog
+
+    note_ids = _note_ids(col, cids)
+    if note_ids:
+        ExportDialog(mw, nids=note_ids, parent=parent)
 
 
 def prompt_change_deck(parent, col, cids) -> int | None:
