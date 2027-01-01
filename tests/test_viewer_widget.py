@@ -592,3 +592,25 @@ def test_find_duplicates_button_costs_no_window_width(widget):
     with_button = narrowest()
     widget._duplicates_btn.hide()
     assert narrowest() == with_button
+
+
+def test_search_box_fills_the_toolbar_row_and_the_chips_end_at_its_right_edge(widget):
+    """The card search box takes the row's spare width: a wider window gives a
+    wider box, and the state chips stay against the right edge."""
+    from webview_harness import spin
+
+    def measure(width: int) -> tuple[int, int, int]:
+        widget.resize(width, 700)
+        spin(50)  # a shown widget's layouts follow a resize on the event loop
+        box = widget._card_search
+        row = box.parentWidget()
+        last_chip = list(widget._chip_buttons.values())[-1]
+        right_gap = row.width() - last_chip.geometry().right() - 1
+        return box.width(), right_gap, row.layout().contentsMargins().right()
+
+    widget.show()
+    narrow_box, narrow_gap, margin = measure(1100)
+    wide_box, wide_gap, _ = measure(1600)
+    assert wide_box >= narrow_box + 400
+    assert narrow_gap == margin
+    assert wide_gap == margin
