@@ -1,5 +1,6 @@
 """Level-3 DOM tests: a notetype's stylesheet reaches the page once and is
-shared by every card of that notetype, wherever card content is shown.
+shared by every card of that notetype, and by nothing else, wherever card
+content is shown.
 """
 from __future__ import annotations
 
@@ -343,8 +344,8 @@ def test_clashing_notetypes_each_keep_their_own_look(
 def test_hostile_notetype_css_cannot_leave_its_style_element(
     qapp, col, fake_webview_cls, monkeypatch
 ):
-    """The sheet is written into the page's markup on an eager render and set
-    as text on a fill; neither may let it close its element and add markup."""
+    """The sheet is data in the page's script on an eager render and set as
+    text on a fill; neither may let it close a style element and add markup."""
     hostile = add_notetype(
         col, "Hostile",
         RED_RULE + "</style><img src=x onerror=\"window._pwned = 1\"><style>",
@@ -368,6 +369,225 @@ def test_hostile_notetype_css_cannot_leave_its_style_element(
                     page.pump_bridge(tray)
                 assert colors(page, ".card-content .hue-red") == [RED]
                 assert page.run_js("document.querySelectorAll('img').length") == 0
+                assert page.run_js("typeof window._pwned") == "undefined"
+            finally:
+                page.close()
+    finally:
+        tray.cleanup()
+
+
+# ── Scoping: a notetype's sheet styles its own card sides and nothing else ──
+
+# Rules a real notetype may carry that also match the tray's own elements.
+CHROME_RULES = (
+    "* { letter-spacing: 9px; }"
+    f" body {{ background-color: {RED}; }}"
+    " .card-top-bar, .deck-header, .card-state-badge, #selection-bar,"
+    " #overlay-close, .detail-actions { display: none; }"
+    f" .card-frame, #overlay-card {{ outline: 5px solid {RED}; }}"
+    " img, svg, button { opacity: 0.25; }"
+)
+CHROME = (
+    "body", ".deck-header", ".card-frame", ".card-top-bar",
+    ".card-state-badge", ".card-menu-btn", ".card-menu-btn svg",
+    ".card-content", "#selection-bar", "#overlay-card", "#overlay-close",
+    ".detail-actions", ".detail-actions button",
+)
+LOOK_JS = (
+    "(function(sels) { return sels.map(function(sel) {"
+    " var s = getComputedStyle(document.querySelector(sel));"
+    " return [sel, s.letterSpacing, s.backgroundColor, s.display,"
+    "         s.outlineStyle, s.opacity]; }); })"
+)
+
+
+def chrome_look(col, css: str, fake_webview_cls, monkeypatch):
+    """How the tray's own elements look around one card whose notetype has
+    *css*, grid filled and detail overlay open; and the card text's spacing."""
+    notetype = col.models.by_name("Chrome") or add_notetype(col, "Chrome", "", "hue")
+    notetype["css"] = css
+    col.models.update_dict(notetype)
+    if not col.find_cards("note:Chrome"):
+        # In a subdeck, so that the page has a deck header too.
+        add_note(col, notetype, "text <img src='x.png'>", deck="Styled::Sub")
+    cid = col.find_cards("note:Chrome")[0]
+    install_fake_mw(col, monkeypatch)
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.set_deck_tree(deck_node(col, "Styled"), "Styled")
+    page = DomPage(tray._web.page_html)
+    try:
+        page.wait_loaded()
+        page.pump_bridge(tray)
+        tray._on_bridge_cmd(f"card_detail:{cid}")
+        replay_evals(page, tray)
+        return page.run_js(f"{LOOK_JS}({list(CHROME)!r})"), page.run_js(
+            "['.card-content .hue', '.detail-a .hue', '.card-content img']"
+            ".map(function(sel) {"
+            " var s = getComputedStyle(document.querySelector(sel));"
+            " return s.opacity === '0.25' ? 'faint' : s.letterSpacing; })"
+        )
+    finally:
+        page.close()
+        tray.cleanup()
+
+
+def test_notetype_rules_leave_the_trays_own_elements_alone(
+    qapp, col, fake_webview_cls, monkeypatch
+):
+    plain_chrome, plain_content = chrome_look(col, "", fake_webview_cls, monkeypatch)
+    chrome, content = chrome_look(col, CHROME_RULES, fake_webview_cls, monkeypatch)
+    assert content == ["9px", "9px", "faint"]  # the sheet is at work
+    assert plain_content == ["normal", "normal", "normal"]
+    assert [row[0] for row in chrome] == list(CHROME)  # every one was found
+    assert chrome == plain_chrome
+
+
+PAGE_RULES = (
+    f":root {{ --tone: {GREEN}; }}"
+    " .hue { background-color: var(--tone); }"
+    " body { font-style: italic; }"
+    " html { text-transform: uppercase; }"
+    f" .nightMode .hue {{ color: {BLUE}; }}"
+    f" body.nightMode .hue {{ text-decoration-color: {RED}; }}"
+)
+
+
+def test_page_and_night_mode_rules_reach_the_card_but_not_the_page(
+    qapp, col, fake_webview_cls, monkeypatch
+):
+    """Templates written for the reviewer style <html> and <body> and hang
+    night mode on a <body> class. Here that styles the card, not the tray."""
+    paged = add_notetype(col, "Paged", PAGE_RULES, "hue")
+    add_note(col, paged, "text", deck="Styled::Sub")  # a page with a deck header
+    install_fake_mw(col, monkeypatch)
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.set_deck_tree(deck_node(col, "Styled"), "Styled")
+    page = DomPage(tray._web.page_html)
+    try:
+        page.wait_loaded()
+        page.run_js("document.body.classList.add('nightMode'); true")  # as Anki does
+        page.pump_bridge(tray)
+        look = (
+            "(function(sel) { var s = getComputedStyle(document.querySelector(sel));"
+            " return [s.fontStyle, s.textTransform]; })"
+        )
+        hue = "getComputedStyle(document.querySelector('.card-content .hue'))"
+        assert page.run_js(f"{look}('.card-content .hue')") == ["italic", "uppercase"]
+        assert page.run_js(f"{hue}.backgroundColor") == GREEN
+        assert page.run_js(f"{hue}.color") == BLUE
+        assert page.run_js(f"{hue}.textDecorationColor") == RED
+        for chrome in ("body", ".card-top-bar", ".deck-header"):
+            assert page.run_js(f"{look}({chrome!r})") == ["normal", "none"]
+    finally:
+        page.close()
+        tray.cleanup()
+
+
+def test_detail_overlay_and_card_preview_keep_their_notetypes_look(
+    qapp, pair_tray, col
+):
+    """The overlay shows a card of one notetype while the grid behind it has
+    filled a card of another that styles the same selector."""
+    lead, second = col._pair_cids
+    newer = add_notetype(col, "Newer", f".hue-red {{ color: {BLUE}; }}", "hue-red")
+    other = add_note(col, newer, "single").card_ids()[0]
+    pair_tray.refresh_tree()
+    page = DomPage(pair_tray._web.page_html)
+    try:
+        page.wait_loaded()
+        page.pump_bridge(pair_tray)
+        assert colors(page, f'[data-cid="{other}"] .hue-red') == [BLUE]
+        pair_tray._on_bridge_cmd(f"note_detail:{lead}")
+        pair_tray._on_bridge_cmd(f"preview_card:{second}")
+        replay_evals(page, pair_tray)
+        assert colors(page, "#overlay-card-preview .hue-red") == [RED]
+        pair_tray._on_bridge_cmd(f"card_detail:{other}")
+        replay_evals(page, pair_tray)
+        assert colors(page, "#overlay .detail-q .hue-red") == [BLUE]
+        assert colors(page, "#overlay .detail-a .hue-red") == [BLUE]
+        pair_tray._on_bridge_cmd(f"card_detail:{second}")
+        replay_evals(page, pair_tray)
+        assert colors(page, "#overlay .detail-q .hue-red") == [RED]
+        assert colors(page, "#overlay .detail-a .hue-red") == [RED]
+    finally:
+        page.close()
+
+
+def test_sheet_wide_rules_survive_the_scoping(qapp, col, fake_webview_cls, monkeypatch):
+    """@import must stay first to count, and fonts and animations are named
+    for the whole page; the rest of the sheet still reaches the card."""
+    css = (
+        '@import url("_shared.css");'
+        ' @font-face { font-family: DeckFace; src: local("serif"); }'
+        " @keyframes pulse { from { opacity: 1; } to { opacity: 1; } }"
+        " .hue { animation: pulse 9s infinite; }"
+        f" @media (min-width: 1px) {{ .hue {{ color: {RED}; }} }}"
+        f" .hue::before {{ content: 'x'; color: {BLUE}; }}"
+    )
+    add_note(col, add_notetype(col, "Wide", css, "hue"), "text")
+    install_fake_mw(col, monkeypatch)
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.set_deck_tree(deck_node(col, "Styled"), "Styled")
+    page = DomPage(tray._web.page_html)
+    try:
+        page.wait_loaded()
+        page.pump_bridge(tray)
+        assert page.run_js(
+            "document.querySelector('#card-sheets style').sheet.cssRules[0].href"
+        ) == "_shared.css"
+        assert page.run_js(
+            "Array.from(document.fonts).map(function(f) { return f.family; })"
+        ) == ["DeckFace"]
+        hue = "document.querySelector('.card-content .hue')"
+        assert page.run_js(f"{hue}.getAnimations().length") == 1
+        assert page.run_js(f"getComputedStyle({hue}).color") == RED
+        assert page.run_js(f"getComputedStyle({hue}, '::before').color") == BLUE
+    finally:
+        page.close()
+        tray.cleanup()
+
+
+# Each tries to end whatever confines the sheet and style the page after it.
+ESCAPES = (
+    "} body, .card-top-bar { letter-spacing: 9px; }",
+    "} } } body, .card-top-bar { letter-spacing: 9px; } @media all {",
+    ".x { content: '}'; } } body, .card-top-bar { letter-spacing: 9px; }",
+    "</script><script>window._pwned = 1;"
+    " document.body.style.letterSpacing = '9px'</script>",
+    "<!--<script>",
+)
+
+
+@pytest.mark.parametrize("escape", ESCAPES)
+def test_hostile_notetype_css_cannot_style_outside_its_cards(
+    qapp, col, fake_webview_cls, monkeypatch, escape
+):
+    """The sheet is data in the page's script on an eager render and an eval
+    on a fill; in both the browser decides where each of its rules ends."""
+    hostile = add_notetype(
+        col, "Hostile", f"{RED_RULE} {escape} {BLUE_RULE}", "hue-red"
+    )
+    add_note(col, hostile, "payload")
+    install_fake_mw(col, monkeypatch)
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.set_deck_tree(deck_node(col, "Styled"), "Styled")
+    lazy_html = tray._web.page_html
+    tray.set_filters(search_text="payload")
+    eager_html = tray._web.page_html
+    try:
+        for html, fill in ((eager_html, False), (lazy_html, True)):
+            page = DomPage(html)
+            try:
+                page.wait_loaded()
+                if fill:
+                    tray.set_filters()
+                    tray._web.evals.clear()
+                    page.pump_bridge(tray)
+                assert colors(page, ".card-content .hue-red") == [RED]
+                assert page.run_js(
+                    "['body', '.card-top-bar'].map(function(sel) { return"
+                    " getComputedStyle(document.querySelector(sel)).letterSpacing; })"
+                ) == ["normal", "normal"]
                 assert page.run_js("typeof window._pwned") == "undefined"
             finally:
                 page.close()

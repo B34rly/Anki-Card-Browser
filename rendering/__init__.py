@@ -8,7 +8,6 @@ This package re-exports the public surface so consumers just import
 """
 from .card_sheets import (
     CardSheets,
-    build_card_sheets,
     card_answer_html,
     card_question_html,
 )
@@ -19,7 +18,7 @@ from .detail import (
     build_qa_content,
     build_revlog_table,
 )
-from .sanitize import sanitize_card_css, sanitize_card_html
+from .sanitize import sanitize_card_html
 from .state_badge import build_state_badge
 from .table import TABLE_ROW_LIMIT, build_card_table
 from .frames import (
@@ -48,9 +47,7 @@ __all__ = [
     "TABLE_ROW_LIMIT",
     "CardSheets",
     "icon",
-    "sanitize_card_css",
     "sanitize_card_html",
-    "build_card_sheets",
     "build_state_badge",
     "build_card_menu",
     "build_card_table",

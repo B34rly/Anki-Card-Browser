@@ -145,9 +145,9 @@ shown in a card's corner, and its `STATE_ICONS`.
 - `card_question_html(card, sheets)` / `card_answer_html(card, sheets)` — one
   side of a card, sanitised, without the notetype's CSS that Anki's renderer
   puts in front of it; the sheet is added to *sheets* (notetype id → CSS)
-  instead. Every place that shows rendered card content goes through these.
-- `build_card_sheets(sheets)` — the page's `#card-sheets` element: one
-  `<style data-notetype>` per sheet, in notetype-id order.
+  instead. The side is wrapped in `<div class="card-side" data-notetype>`,
+  the element its notetype's sheet is confined to. Every place that shows
+  rendered card content goes through these.
 
 **`frames.py`**
 - `render_normal_card(col, cid, sheets)` — full single-card frame; records the
@@ -381,8 +381,8 @@ sheet there.
 
 **`page_sheets.py`** — **`PageSheets`**: `needed` collects the notetype sheets
 of card content that was built and not yet sent; `for_new_page()` turns them
-into the `#card-sheets` element of a page render and `update_js()` into a
-`setCardSheets` call naming only the sheets the page lacks or holds an older
+into the `_cardSheets` object of a page render's script and `update_js()` into
+a `setCardSheets` call naming only the sheets the page lacks or holds an older
 text of. See *Card stylesheets*.
 
 **`actions.py`** — card mutations behind the tray's menus, detail overlay, and
@@ -554,7 +554,10 @@ one script (see `assets.py` above):
   on approach; `mountSection` swaps the container Python answers with in for the
   empty one.
 - **`42_card_sheets.js`** — `setCardSheets` adds or replaces a notetype's
-  `<style>` in `#card-sheets`, keeping notetype-id order.
+  `<style>` in `#card-sheets`, keeping notetype-id order; `scopedSheetText`
+  rebuilds the notetype's CSS so that it applies inside that notetype's card
+  sides only. Runs once at load for the sheets baked into the page
+  (`_cardSheets`), ahead of the first grid layout.
 - **`45_search.js`** — search UX: `highlightMatches` wraps the active substring
   search term in `<mark class="search-hit">` inside `.card-content` (text-node
   splitting only, so card markup is never re-parsed; re-run by lazy fills and
@@ -679,23 +682,54 @@ notetype in the page's `#card-sheets` element, placed right after the tray's
 own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 
 - **Who sends it.** Whatever builds card content records the notetype's sheet
-  in `PageSheets.needed`. A page render writes the recorded sheets into its
-  markup (eager renders; a lazy page starts with none). Every later push of
-  card content goes through `RenderMixin._eval_card_html`, which first sends
-  `setCardSheets({notetype id: css})` for the sheets the page lacks. A sheet
-  therefore crosses the bridge once per page, not once per card.
+  in `PageSheets.needed`. A page render bakes the recorded sheets into its
+  script as `_cardSheets` (eager renders; a lazy page starts with none). Every
+  later push of card content goes through `RenderMixin._eval_card_html`, which
+  first sends `setCardSheets({notetype id: css})` for the sheets the page
+  lacks. A sheet therefore crosses the bridge once per page, not once per
+  card, and `setCardSheets` is the one place that turns CSS text into a
+  `<style>`.
 - **Notetype edits.** A notetype op makes the viewer render the page again,
   and a new page starts with no sheets, so it gets the current ones.
   `PageSheets` also compares the CSS text, not just the id: if a sheet changed
   without a render, the next content sent for that notetype replaces the
   `<style>` in place, restyling the cards already shown.
-- **Not scoped.** The sheets apply to the whole page, as the per-card copies
-  did: a notetype's rule can match another notetype's cards and the tray's own
-  chrome. Where two sheets disagree the later one wins, so they are kept in
-  notetype-id order to make that the same notetype whatever was shown first.
-- **Sanitising.** The sides go through `sanitize_card_html`. Sheet text has
-  every `</` broken (`sanitize_card_css`) so that it cannot end its `<style>`
-  element in the page markup; `setCardSheets` sets it as text.
+- **Scoped to the notetype's cards.** Every rendered side is wrapped in
+  `<div class="card-side" data-notetype="…">`. `scopedSheetText` gives that
+  element the custom property `--cb-notetype` and puts the sheet's rules in
+  `@container style(--cb-notetype: …) { … }`, a query that holds only for
+  elements inside such a side. A notetype's rule therefore cannot match
+  another notetype's cards or the tray's own elements, and the side element
+  itself is not matched either. The selectors are not rewritten: each keeps
+  its specificity and its place in the cascade, and may name an ancestor
+  outside the card (`.nightMode .cloze` works through the class Anki puts on
+  `<body>`). No element in the tray has the reviewer's `card` class, so a
+  `.card` rule matches nothing, as before.
+- **Rules for the page.** A rule whose selector matches `<html>` or `<body>`
+  (`:root { --accent: … }`, `body { font-family: … }`) would style nothing
+  inside the query. It is repeated for the side element, at no specificity
+  (top-level rules only, not one inside `@media`).
+  `.card-side` is `display: contents`, so what is inherited (fonts, colours,
+  custom properties) reaches the content as it would from the page, and
+  margins, backgrounds and sizes meant for a page have no effect.
+- **How the text is rebuilt.** The CSS is not wrapped as text: a stray `}`
+  would close the wrapper and `@import` is only valid first. The browser
+  parses it in a document that is never shown
+  (`document.implementation.createHTMLDocument`), and the new sheet is put
+  together from the parsed rules: `@import` and `@namespace` first, the rest
+  inside the query. `@font-face` and `@keyframes` stay global by nature, and
+  so does whatever an `@import` brings in.
+- **What is not scoped.** A `<style>` element inside a card template is still
+  page-wide. Raw field HTML that the tray lays out itself (the notes-mode
+  field table, the field editor, the Image Occlusion view) is not a card side
+  and gets no notetype CSS.
+- **Engine support.** Style queries on custom properties need Chromium 111.
+  Anki 24.x ships Qt 6.6 (Chromium 112). On an older engine the query never
+  holds and cards show without their notetype's CSS.
+- **Sanitising.** The sides go through `sanitize_card_html`. Sheet text
+  reaches the page only as a JS string: in the page's script with every `<`
+  written as `\u003c`, so that it can neither end the `<script>` element nor
+  open a comment in it, and as the argument of an eval.
 
 ## Communication Patterns
 

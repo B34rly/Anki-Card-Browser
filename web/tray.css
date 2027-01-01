@@ -49,6 +49,10 @@ button:focus-visible {
     transform-origin: center center;
 }
 .card-frame img { max-width: 100%; height: auto; display: block; }
+/* One side of a card as its notetype renders it (rendering/card_sheets.py).
+   The element only marks whose stylesheet applies inside it; without a box
+   of its own, the content is laid out as if the element were not there. */
+.card-side { display: contents; }
 .card-frame:hover {
     box-shadow: 0 4px 20px rgba(0,0,0,0.15);
     transform: scale(1.03);
