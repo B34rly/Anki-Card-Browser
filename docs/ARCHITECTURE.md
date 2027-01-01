@@ -33,6 +33,7 @@ card-browser/
 │   ├── detail.py              Detail-overlay markup: Q/A toggle, action bar, chrome + stats
 │   ├── table.py               Flat triage table: one metadata-only row per card
 │   ├── sanitize.py            Scrubs card display HTML of executable vectors (event handlers, script/iframe)
+│   ├── card_sheets.py         Card sides without their notetype stylesheet + the page element that holds each sheet once
 │   ├── state_badge.py         The state badge (icon + countdown) shown in a card's corner
 │   └── __init__.py            Re-exports the public builder surface (`from ..rendering import …`)
 ├── decks/                  The deck side of the browser
@@ -49,6 +50,7 @@ card-browser/
 │   ├── refresh.py              RefreshMixin — targeted refreshes, refresh_note, sync_external_changes, _refresh_modified
 │   ├── builder.py              PageBuilder + RenderContext + EAGER_RENDER_LIMIT + IO-group helpers
 │   ├── details.py              Detail-overlay HTML assembly (single card / IO group / note group)
+│   ├── page_sheets.py          PageSheets — which notetype stylesheets the page holds, so each is sent once
 │   ├── actions.py              Card mutations + prompt dialogs (scheduling, tags, change-deck, delete)
 │   ├── filters.py              FilterState + compute_allowed / order_cids
 │   ├── sync.py                 ChangeTracker — membership snapshot + mod-time watermark
@@ -68,7 +70,7 @@ card-browser/
 │   └── style.py                Qt stylesheet + toolbar SVG icons
 ├── web/                    CSS + JS for the webview
 │   ├── tray.css                Styles
-│   └── js/                     10_mode_menus.js … 45_search.js, 75_keyboard.js … 90_toast.js — concatenated in name order into one script
+│   └── js/                     10_mode_menus.js … 90_toast.js — concatenated in name order into one script
 ├── docs/
 │   ├── ARCHITECTURE.md      This file
 │   ├── ROADMAP.md           Feature/UX/risk backlog and improvement plan
@@ -130,15 +132,25 @@ unit-test directly.
 ### `rendering/` — pure HTML builders
 
 Split by shape (frames = base card chrome, io_cards = Image Occlusion, notes =
-field tables/note groups, detail = the inspector overlay); `rendering/__init__.py`
+field tables/note groups, detail = the inspector overlay, card_sheets = card
+sides and their shared stylesheets); `rendering/__init__.py`
 re-exports the full public surface so consumers just `from ..rendering import
 <builder>`.
 
 **`state_badge.py`** — `build_state_badge(state, countdown)` → the badge HTML
 shown in a card's corner, and its `STATE_ICONS`.
 
+**`card_sheets.py`** — see *Card stylesheets*.
+- `card_question_html(card, sheets)` / `card_answer_html(card, sheets)` — one
+  side of a card, sanitised, without the notetype's CSS that Anki's renderer
+  puts in front of it; the sheet is added to *sheets* (notetype id → CSS)
+  instead. Every place that shows rendered card content goes through these.
+- `build_card_sheets(sheets)` — the page's `#card-sheets` element: one
+  `<style data-notetype>` per sheet, in notetype-id order.
+
 **`frames.py`**
-- `render_normal_card(col, cid)` — full single-card frame.
+- `render_normal_card(col, cid, sheets)` — full single-card frame; records the
+  card's notetype sheet in *sheets*.
 - `frame_classes` / `build_tag_strip` / `build_flag_indicator` / `build_flag_row` /
   `build_card_menu` — shared chrome used by cards, IO groups and note groups alike.
 - `format_deck_path(full_path)` — truncated, leaf-bolded deck-path label.
@@ -295,7 +307,10 @@ bridge commands; the page update comes from the refresh pipeline.
   reads them (on a large deck that costs as much as the rest of the render);
   renders and note ops only emit `tags_changed`.
 - **Lazy-load / preview serving**: `_on_lazy_load`, `_on_lazy_load_note_cards`,
-  `_on_preview_card`, `scroll_to_deck`.
+  `_on_preview_card`, `scroll_to_deck`. `_eval_card_html(js)` is how every
+  eval that puts card content on the page is sent (fills, previews, unit and
+  section replaces, the detail overlay): it first sends the notetype
+  stylesheets that content needs and the page lacks.
 
 **`refresh.py`** — **`RefreshMixin`**: targeted, scroll-preserving page updates —
 our own mutations and external ones — replacing only the affected DOM instead of
@@ -322,7 +337,8 @@ proven correct.
 
 **`builder.py`** — **`PageBuilder`**: owns the per-render group maps (`io_groups`,
 `note_groups`: lead cid → member cids) and turns collection data into the tray's
-HTML; never touches the webview.
+HTML; never touches the webview. The notetype sheets its card content needs go
+into the dict it was constructed with (`PageSheets.needed`).
 - `expand_group_cids(cids)` — expands lead cids to full group membership (used by
   drag-drop and multiselect bulk actions).
 - `unit_html(col, cid)` — the single full-HTML dispatch shared by lazy loading,
@@ -354,7 +370,15 @@ assemble collection data (stats, due-date text, template names, tags) into
 single card's review-history table (last 8 revlog rows). Card and note
 details embed `build_editable_fields` (the in-place editor); the note
 detail's read-only fields table renders only for view mode (`view-only`).
-Pure builders — `CardTray` decides when to push them into the overlay.
+Pure builders — `CardTray` decides when to push them into the overlay. The
+two that show rendered card content take *sheets* and record its notetype
+sheet there.
+
+**`page_sheets.py`** — **`PageSheets`**: `needed` collects the notetype sheets
+of card content that was built and not yet sent; `for_new_page()` turns them
+into the `#card-sheets` element of a page render and `update_js()` into a
+`setCardSheets` call naming only the sheets the page lacks or holds an older
+text of. See *Card stylesheets*.
 
 **`actions.py`** — card mutations behind the tray's menus, detail overlay, and
 drag-drop; nothing here touches the webview.
@@ -512,6 +536,8 @@ one script (see `assets.py` above):
   `data-lazy` keys and requests renders via `pycmd('lazy_load:…')`; a bridge-race
   retry and a periodic rescue sweep keep placeholders from sticking; `fillCards` /
   `fillNoteCards` inject the results.
+- **`42_card_sheets.js`** — `setCardSheets` adds or replaces a notetype's
+  `<style>` in `#card-sheets`, keeping notetype-id order.
 - **`45_search.js`** — search UX: `highlightMatches` wraps the active substring
   search term in `<mark class="search-hit">` inside `.card-content` (text-node
   splitting only, so card markup is never re-parsed; re-run by lazy fills and
@@ -610,12 +636,39 @@ the viewport top plus the pixel depth into it (`scroll:<deckId>:<depth>`), and
 `restoreScroll` re-measures that section's live position after the render. Only an
 actual top-level deck change resets to the top.
 
+## Card Stylesheets
+
+Anki's renderer returns a card's side as `<style>` + the notetype's CSS +
+the side's HTML. The tray shows the side without that prefix
+(`rendering/card_sheets.py`) and keeps one `<style data-notetype="…">` per
+notetype in the page's `#card-sheets` element, placed right after the tray's
+own stylesheet so that a notetype's rule still wins a tie with a tray rule.
+
+- **Who sends it.** Whatever builds card content records the notetype's sheet
+  in `PageSheets.needed`. A page render writes the recorded sheets into its
+  markup (eager renders; a lazy page starts with none). Every later push of
+  card content goes through `RenderMixin._eval_card_html`, which first sends
+  `setCardSheets({notetype id: css})` for the sheets the page lacks. A sheet
+  therefore crosses the bridge once per page, not once per card.
+- **Notetype edits.** A notetype op makes the viewer render the page again,
+  and a new page starts with no sheets, so it gets the current ones.
+  `PageSheets` also compares the CSS text, not just the id: if a sheet changed
+  without a render, the next content sent for that notetype replaces the
+  `<style>` in place, restyling the cards already shown.
+- **Not scoped.** The sheets apply to the whole page, as the per-card copies
+  did: a notetype's rule can match another notetype's cards and the tray's own
+  chrome. Where two sheets disagree the later one wins, so they are kept in
+  notetype-id order to make that the same notetype whatever was shown first.
+- **Sanitising.** The sides go through `sanitize_card_html`. Sheet text has
+  every `</` broken (`sanitize_card_css`) so that it cannot end its `<style>`
+  element in the page markup; `setCardSheets` sets it as text.
+
 ## Communication Patterns
 
 ### Python → JavaScript
 - `stdHtml(html)` — full page render (deck change, filter change). Queued JS evals
   run after the DOM is ready.
-- `eval(js)` — targeted updates: `fillCards`, `fillNoteCards`, `fillCardPreview`,
+- `eval(js)` — targeted updates: `setCardSheets`, `fillCards`, `fillNoteCards`, `fillCardPreview`,
   `replaceCard`, `replaceGroup`, `replaceSection`, `removeCard`, `removeGroup`,
   `moveUnit`, `updateHeaderCounts`, `setEditMode`, `scrollToSection`,
   `restoreScroll`, `showCardDetail`, `closeOverlay`, `clearSelection`,
@@ -900,6 +953,9 @@ apps) are additionally refused by the page's own dragover/drop handlers
   the flush retries while the `pycmd` bridge is still connecting, and a 1.5 s
   sweep re-queues any still-unfilled placeholder near the viewport (covers
   requests lost to a re-render racing the bridge).
+- **One stylesheet per notetype** — a card's HTML does not carry its notetype's
+  CSS; the page holds each sheet once (see *Card stylesheets*). With a copy in
+  every card, a fill of 20 cards made the page parse and apply 20 sheets.
 - **Eager search rendering** — when filters are active and the whole result set
   is ≤ `EAGER_RENDER_LIMIT` (120) cards, sections render full card HTML up
   front: results appear instantly and there is no lazy round-trip to lose.
@@ -943,6 +999,7 @@ Anki collection** — no mocked data layer (285 tests total):
    the op-driven refresh pipeline, toasts, and targeted refreshes end-to-end on
    the Python side.
 3. **Live DOM** (`test_dom_lazy_load.py`, `test_dom_state_sync.py`,
+   `test_dom_card_sheets.py`,
    `test_drag_drop.py`, `test_multiselect.py`, via `webview_harness.py`) — the
    exact page HTML loaded into a real offscreen `QWebEngineView` with `pycmd`
    shimmed. Tests drive real clicks/drags, round-trip bridge traffic through

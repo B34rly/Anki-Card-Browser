@@ -50,7 +50,7 @@ class RefreshMixin:
         try:
             html = self._builder.unit_html(col, cid)
             fn = "replaceGroup" if cid in self._builder.note_groups else "replaceCard"
-            self._web.eval(f"{fn}({cid}, {json.dumps(html)})")
+            self._eval_card_html(f"{fn}({cid}, {json.dumps(html)})")
         except Exception:
             # The unit vanished mid-refresh; the caller's counts pass keeps
             # the page coherent and the next full render reconciles the rest.

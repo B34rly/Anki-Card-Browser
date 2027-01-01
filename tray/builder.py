@@ -2,7 +2,8 @@
 
 PageBuilder owns the per-render group maps (lead cid → member cids for IO and
 note groups) and turns collection data into the tray's HTML. It never touches
-the webview — CardTray pushes what it builds.
+the webview — CardTray pushes what it builds, along with the notetype
+stylesheets that the built card content needs (see page_sheets.py).
 
 A RenderContext bundles everything a render pass needs (collection, prefetched
 metadata, the filter result, the eager decision, collapse state), so section
@@ -27,6 +28,7 @@ from ..core.card_data import (
     is_io_mid,
 )
 from ..rendering import (
+    CardSheets,
     build_io_card_html,
     build_state_badge,
     icon,
@@ -123,8 +125,9 @@ def cards_state_summary(cards, today) -> dict:
 class PageBuilder:
     """Builds the tray's HTML and tracks which cids render as groups."""
 
-    def __init__(self, display_mode: str = "cards"):
+    def __init__(self, display_mode: str, sheets: CardSheets):
         self.display_mode = display_mode
+        self._sheets = sheets  # receives the stylesheet of each card built
         self.io_groups: dict[int, list[int]] = {}    # lead cid → member cids
         self.note_groups: dict[int, list[int]] = {}  # lead cid → member cids
 
@@ -161,7 +164,7 @@ class PageBuilder:
             return self.build_io_group(col, self.io_groups[cid])
         if cid in self.note_groups:
             return self.build_note_group(col, cid)
-        return render_normal_card(col, cid)
+        return render_normal_card(col, cid, self._sheets)
 
     def _eager_html(self, col, cid: int, fallback: str) -> str:
         """Full unit HTML for eager (search-mode) rendering.
@@ -179,7 +182,7 @@ class PageBuilder:
         cards = [col.get_card(CardId(gcid)) for gcid in group_cids]
         img_src, masks = extract_group_io(cards)
         if not img_src or not masks:
-            return render_normal_card(col, group_cids[0])
+            return render_normal_card(col, group_cids[0], self._sheets)
 
         summary = cards_state_summary(cards, col.sched.today)
         try:
@@ -205,7 +208,7 @@ class PageBuilder:
         # Determine nid from lead card
         m = meta.get(lead_cid)
         if m is None:
-            return render_normal_card(col, lead_cid)
+            return render_normal_card(col, lead_cid, self._sheets)
         nid = m["nid"]
 
         summary = note_state_summary(meta, group_cids, today)

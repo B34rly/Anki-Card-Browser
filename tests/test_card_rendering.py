@@ -181,7 +181,7 @@ def test_build_note_fields_table_cloze_marker_with_hint():
 
 def test_render_normal_card_contains_expected_pieces(sample_col):
     cids = sample_col._test_cids
-    html = card_rendering.render_normal_card(sample_col, cids["apple"])
+    html = card_rendering.render_normal_card(sample_col, cids["apple"], {})
     assert f'data-cid="{cids["apple"]}"' in html
     assert "apple pie" in html
     assert "crust" in html
@@ -192,7 +192,7 @@ def test_render_normal_card_contains_expected_pieces(sample_col):
 
 def test_render_normal_card_suspended_card_shows_unsuspend(sample_col):
     cids = sample_col._test_cids
-    html = card_rendering.render_normal_card(sample_col, cids["date"])
+    html = card_rendering.render_normal_card(sample_col, cids["date"], {})
     assert "Unsuspend" in html
     # Suspended cards have no state (card_state_from_meta returns "" for
     # suspended), so the frame class is just "card-frame suspended".
@@ -201,7 +201,7 @@ def test_render_normal_card_suspended_card_shows_unsuspend(sample_col):
 
 def test_render_normal_card_flagged_card_shows_flag_indicator(sample_col):
     cids = sample_col._test_cids
-    html = card_rendering.render_normal_card(sample_col, cids["banana"])
+    html = card_rendering.render_normal_card(sample_col, cids["banana"], {})
     assert "card-flag" in html
     assert "Flag 1" in html
 
@@ -337,7 +337,7 @@ def test_card_menu_shows_key_hints():
 def test_card_controls_use_the_shared_icon_set(sample_col):
     from anki.cards import CardId
     cid = CardId(sample_col._test_cids["apple"])
-    html = card_rendering.render_normal_card(sample_col, cid)
+    html = card_rendering.render_normal_card(sample_col, cid, {})
     for control in ("edit-card-btn", "card-menu-btn"):
         assert re.search(rf'class="{control}"[^>]*><svg class="icon"', html), control
 

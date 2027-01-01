@@ -17,7 +17,7 @@ from anki.consts import (
     QUEUE_TYPE_SUSPENDED,
 )
 
-from .sanitize import sanitize_card_html
+from .card_sheets import CardSheets, card_answer_html
 from .state_badge import build_state_badge
 from ..core.card_state import (
     card_countdown_from_meta,
@@ -257,8 +257,12 @@ def build_card_menu(
     )
 
 
-def render_normal_card(col, cid: int) -> str:
-    """Render full card HTML for a single non-IO card (called during lazy load)."""
+def render_normal_card(col, cid: int, sheets: CardSheets) -> str:
+    """Render full card HTML for a single non-IO card (called during lazy load).
+
+    The content comes without its notetype's stylesheet, which is added to
+    *sheets* for the page to hold.
+    """
     card = col.get_card(CardId(cid))
     suspended = card.queue == QUEUE_TYPE_SUSPENDED
     buried = card.queue in (QUEUE_TYPE_MANUALLY_BURIED, QUEUE_TYPE_SIBLING_BURIED)
@@ -268,7 +272,7 @@ def render_normal_card(col, cid: int) -> str:
     countdown = card_countdown_from_meta(m, col.sched.today)
     cls = frame_classes(state, suspended, buried)
 
-    answer_html = sanitize_card_html(card.answer())
+    answer_html = card_answer_html(card, sheets)
     badge = build_state_badge(state, countdown)
     flag_html = build_flag_indicator(card.user_flag())
     try:

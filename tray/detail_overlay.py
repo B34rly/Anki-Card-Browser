@@ -50,13 +50,15 @@ class DetailOverlayMixin:
         """Build and show the detail overlay for a single card or IO group."""
         try:
             if cid in self._builder.io_groups:
-                html = details.build_io_detail(col, self._builder.io_groups[cid])
+                html = details.build_io_detail(
+                    col, self._builder.io_groups[cid], self._sheets.needed
+                )
             elif self._card_is_io(col, cid):
                 # Table mode / ungrouped: still render as occlusion (read-only
                 # fields), never the free-form editor over occlusion JSON.
-                html = details.build_io_detail(col, [cid])
+                html = details.build_io_detail(col, [cid], self._sheets.needed)
             else:
-                html = details.build_card_detail(col, cid)
+                html = details.build_card_detail(col, cid, self._sheets.needed)
         except Exception:
             return False  # the unit vanished; leave the page as it is
         self._open_detail = ("card", cid)
@@ -80,7 +82,9 @@ class DetailOverlayMixin:
         # (the page already closed the overlay but its detail_closed message
         # hasn't reached us yet — accepting the push would reopen it).
         flag = "true" if is_refresh else "false"
-        self._web.eval(f"showCardDetail({json.dumps(html)}, {unit_id}, {flag})")
+        self._eval_card_html(
+            f"showCardDetail({json.dumps(html)}, {unit_id}, {flag})"
+        )
 
     def _refresh_open_detail(self, col) -> None:
         """Re-push the open detail overlay after an action changed its unit.

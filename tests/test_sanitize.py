@@ -100,6 +100,6 @@ def test_rendered_card_content_is_sanitized(sample_col):
     note["Front"] = '<img src="x" onerror="pycmd(\'forget:1\')">malicious'
     col.update_note(note)
     cid = CardId(col._test_cids["apple"])
-    html = frames.render_normal_card(col, cid)
+    html = frames.render_normal_card(col, cid, {})
     assert "onerror" not in html
     assert "malicious" in html  # visible text survives

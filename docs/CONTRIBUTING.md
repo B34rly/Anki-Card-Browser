@@ -49,7 +49,8 @@ Responsibilities*.
   webview in the picture.
 - **`rendering/`** — pure HTML builders, split by shape: `frames.py` (base card
   chrome + the multiselect bar), `io_cards.py` (Image Occlusion), `notes.py`
-  (field tables / note groups), `detail.py` (the inspector overlay). Import the
+  (field tables / note groups), `detail.py` (the inspector overlay),
+  `card_sheets.py` (card sides and the notetype stylesheets they share). Import the
   package (`from ..rendering import …`), not the submodules directly.
 - **`decks/`** — the deck side: `data.py` (pure queries), `ops.py` (prompt-driven
   mutations shared by the sidebar and the tray's header menus), `sidebar.py`
@@ -61,7 +62,8 @@ Responsibilities*.
   (the overlay and inline editor), `deck_commands.py` and `card_commands.py`
   (bridge command handlers). `builder.py` turns collection data into
   HTML; `details.py` builds the detail-overlay data; `actions.py` holds the
-  mutations; `filters.py`, `sync.py`, `assets.py`, `webview.py` are focused
+  mutations; `page_sheets.py` tracks which notetype stylesheets the page
+  holds; `filters.py`, `sync.py`, `assets.py`, `webview.py` are focused
   helpers. Start with `tray/tray.py`'s module docstring — it documents the
   shared state contract used across the package.
 - **`viewer/`** — the outer widget and its two host modes: `widget.py`
@@ -85,6 +87,7 @@ Responsibilities*.
 | Change card state logic                | `core/card_state.py`                |
 | Change state colors or the state badge | `tray/theme.py`, `rendering/state_badge.py` |
 | Change how cards are rendered as HTML  | `rendering/frames.py` / `io_cards.py` / `notes.py` |
+| Show rendered card content somewhere new | `card_question_html` / `card_answer_html` (`rendering/card_sheets.py`), pushed with `_eval_card_html` (`tray/render.py`) |
 | Change the detail overlay              | `rendering/detail.py`, `tray/details.py`, `tray/detail_overlay.py` |
 | Change note grouping / summaries       | `core/note_grouping.py`             |
 | Change SQL queries or IO parsing       | `core/card_data.py`                 |
