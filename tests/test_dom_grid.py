@@ -227,9 +227,13 @@ def _stale_units(page) -> list[str]:
 
 # layoutGrid as it was when it measured every unit of the chunk on every call.
 # It lets a card span three columns whatever the grid has, so the test below
-# keeps to windows at least three columns wide.
+# keeps to windows at least three columns wide. The row height and the gap
+# were constants then, right for the default density only; here they are the
+# grid's own, as the step in compact density needs.
 _MEASURE_EVERYTHING_JS = """layoutGrid = function(container) {
     var cards = container.querySelectorAll('.card-frame, .note-group, .card-placeholder');
+    var grid = getComputedStyle(container);
+    var _gridRowH = parseFloat(grid.gridAutoRows), _gridGap = parseFloat(grid.rowGap);
 
     /* ── Pass 1: reset to 1-col, measure natural heights ── */
     cards.forEach(function(card) {
@@ -497,3 +501,43 @@ def test_a_font_that_arrives_late_measures_filled_cards_again(mixed_tray, fake_m
         assert after[4]["height"] > before[4]["height"]  # forty lines of text
         assert _stale_units(page) == []
 
+
+
+# ── Row spans ──
+#
+# A chunk's rows are grid-auto-rows high with the density's gap between them,
+# so a unit spanning n rows is n * row + (n - 1) * gap high. The span a unit
+# gets has to be the smallest whose box holds its content.
+
+# Each unit's box, and the height its content has in the columns it spans.
+_ROW_FIT_JS = """Array.from(document.querySelectorAll('.card-chunk > *')).map(function(unit) {
+    var style = getComputedStyle(unit.parentNode);
+    var box = unit.getBoundingClientRect().height;
+    var span = unit.style.gridRow;
+    unit.style.gridRow = '';  /* one row: shorter than any unit's content */
+    var content = unit.scrollHeight;
+    unit.style.gridRow = span;
+    return {id: _selId(unit), box: box, content: content,
+            row: parseFloat(style.gridAutoRows), gap: parseFloat(style.rowGap)};
+})"""
+
+
+@pytest.mark.parametrize(
+    "density, gap", [("compact", 8), ("comfortable", 14), ("spacious", 22)]
+)
+def test_a_unit_gets_the_fewest_rows_that_hold_its_content(
+    mixed_tray, fake_mw, density, gap
+):
+    keys = _lazy_keys(mixed_tray)
+    with _open_mixed(mixed_tray, fake_mw.col) as page:
+        page.run_js(f"setDensity('{density}'); true")
+        _fill(mixed_tray, [page], keys)
+        _wait_for_images(page)
+        units = page.run_js(_ROW_FIT_JS)
+        assert len(units) == 26
+        assert {(u["row"], u["gap"]) for u in units} == {(10, gap)}
+        cut_off = [u for u in units if u["content"] > u["box"]]
+        assert cut_off == []
+        # One row fewer would still hold the content.
+        loose = [u for u in units if u["box"] - (u["row"] + u["gap"]) >= u["content"]]
+        assert loose == []

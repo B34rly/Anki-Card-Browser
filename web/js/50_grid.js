@@ -27,8 +27,6 @@
    change of state arrives as a replaced card. A unit moved within or between
    chunks of one width keeps its record. Anything else that resizes a unit in
    place has to call unitResized. */
-var _gridRowH = 10;   /* matches grid-auto-rows */
-var _gridGap  = 14;   /* matches gap */
 var _gridColSpan2 = 400;  /* height threshold for 2-column span */
 var _gridColSpan3 = 700;  /* height threshold for 3-column span */
 var _gridShrinkMin = 0.25; /* card must shrink ≥25% to keep wider span */
@@ -56,7 +54,11 @@ function forgetMeasurement(unit) {
    _gridShrinkMin shorter across two or three columns, those columns and the
    rows for the height it has there. Heights are read in two rounds with the
    style changes between them, so the browser lays the chunk out twice
-   whatever the number of units. */
+   whatever the number of units.
+
+   The row height and the gap are the stylesheet's, and the gap is another in
+   each density: n rows are n * row + (n - 1) * gap high, and a unit gets the
+   fewest that hold it. */
 function _measureUnits(chunk, units) {
     units.forEach(function(unit) {
         unit.style.gridRow = '';
@@ -64,7 +66,10 @@ function _measureUnits(chunk, units) {
     });
     /* A span wider than the grid would add a column of whatever width is
        left over, and cards would be placed in it. */
-    var columns = getComputedStyle(chunk).gridTemplateColumns.split(' ').length;
+    var grid = getComputedStyle(chunk);
+    var columns = grid.gridTemplateColumns.split(' ').length;
+    var gap = parseFloat(grid.rowGap);
+    var pitch = parseFloat(grid.gridAutoRows) + gap;
     var measured = units.map(function(unit) {
         var height = unit.scrollHeight;
         var wanted = height > _gridColSpan3 ? 3 : height > _gridColSpan2 ? 2 : 1;
@@ -87,7 +92,7 @@ function _measureUnits(chunk, units) {
                 height = m.wideHeight;
             }
         }
-        m.unit.style.gridRow = 'span ' + Math.ceil((height + _gridGap) / (_gridRowH + _gridGap));
+        m.unit.style.gridRow = 'span ' + Math.ceil((height + gap) / pitch);
     });
 }
 
