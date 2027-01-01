@@ -279,6 +279,52 @@ function _kbSetFocus(el) {
     el.scrollIntoView({block: 'nearest'});
 }
 
+/* ── Reveal: one unit brought into view with the ring on it (Python, when
+   the browser opens at a card) ──
+   *unitId* is the unit *cardId* belongs to, as far as Python knows it. For a
+   deck whose cards are not mounted yet Python cannot know: a card's group is
+   worked out when its section is built. The reveal then mounts the section
+   and asks again. */
+var _revealPending = null;  /* {deck, card} waiting for the deck's cards */
+/* The revealed unit, until the user takes over. Cards fill after the page is
+   shown and are taller than their placeholders, so the ones above the unit
+   push it out of view again; it is put back after each fill. */
+var _revealHeld = null;
+['wheel', 'mousedown', 'keydown', 'touchstart'].forEach(function(type) {
+    document.addEventListener(type, function() { _revealHeld = null; },
+        {capture: true, passive: true});
+});
+
+/* Called by fillCards, once the filled cards have their size. */
+function keepRevealed() {
+    if (_revealHeld !== null && !scrollToUnit(_revealHeld)) _revealHeld = null;
+}
+
+function revealUnit(deckId, unitId, cardId) {
+    var body = document.getElementById('body-' + deckId);
+    if (body) expandSectionPath(body);
+    var deferred = document.querySelector(
+        '.deck-cards.deferred[data-mount="' + deckId + '"]');
+    if (deferred) {
+        _revealPending = {deck: String(deckId), card: String(cardId)};
+        _mountObserver.unobserve(deferred);  /* one request, this one */
+        _requestMount(deferred);
+        return;
+    }
+    var el = scrollToUnit(unitId);
+    if (!el) return;
+    _kbSetFocus(el);
+    _revealHeld = String(unitId);
+}
+
+/* Called by mountSection: *deckId*'s cards are in the page now. */
+function _revealMounted(deckId) {
+    if (!_revealPending || _revealPending.deck !== String(deckId)) return;
+    var card = _revealPending.card;
+    _revealPending = null;
+    _cmd('reveal_card:' + card);
+}
+
 /* Mouse gestures keep the ring in step so keyboard actions always target
    the unit the user last touched: called from expandCard/expandNoteGroup,
    toggleSelect and toggleMenu. Inner cards of a note group aren't units. */
