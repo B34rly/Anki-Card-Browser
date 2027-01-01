@@ -140,6 +140,24 @@ def test_deferred_tree_ops_converge_with_full_render(tray, fake_mw, monkeypatch)
     assert len(tray._web.pages) == pages_before + 1
 
 
+def test_deferred_section_without_matches_left_goes_from_the_page(
+    tray, fake_mw, monkeypatch
+):
+    col = fake_mw.col
+    # Changed a minute ago, so that the op below is seen to change one note.
+    col.db.execute("UPDATE cards SET mod = mod - 60")
+    col.db.execute("UPDATE notes SET mod = mod - 60")
+    monkeypatch.setattr(builder_mod, "SECTION_DEFER_LIMIT", 1)
+    tray.set_filters(active_chips={"new"})  # apple, and elderberry in Beta
+    beta_did = col.decks.id_for_name("Parent::Beta")
+    assert tray._deferred
+    assert f'data-deck-id="{beta_did}"' in tray._web.page_html
+
+    tray._on_bridge_cmd(f"suspend:{col._test_cids['elder']}")
+
+    assert f'data-deck-id="{beta_did}"' not in tray._web.page_html
+
+
 def test_dom_deferred_section_mounts_via_observer(qapp, tray, fake_mw, monkeypatch):
     """End to end: the mount observer requests the section, Python serves
     it, and the mounted placeholders lazy-fill into real cards."""

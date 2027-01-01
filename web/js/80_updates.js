@@ -96,8 +96,7 @@ function removeGroup(leadCid) { _removeUnit(_groupEl(leadCid), leadCid); }
    (35_units.js), then its node. The moved node keeps its lazy observer and
    selection state for free. */
 function moveUnit(id, kind, targetDid, afterIds) {
-    var sec = document.querySelector('[data-deck-id="' + targetDid + '"]');
-    var target = sec ? sec.querySelector(':scope > .deck-body > .deck-cards') : null;
+    var target = sectionCards(targetDid);
     if (!target) return;  /* converges via the next targeted refresh */
     var before = moveUnitId(id, target, afterIds);
     if (before === false) return;

@@ -5,8 +5,8 @@ refresh.RefreshMixin). It builds and pushes page content: full renders,
 single-section rebuilds, header counts, the widget title, and lazy-load
 fills. State it relies on (owned by CardTray, documented in tray.py):
 _web, _builder, _sheets, _filters, _tracker, _collapsed_decks, _tree_root,
-_tree_name, _scroll_anchor, _eager, _edit_mode, _open_detail,
-_search_fallback.
+_tree_name, _scroll_anchor, _eager, _deferred, _mounted, _edit_mode,
+_open_detail, _search_fallback.
 """
 from __future__ import annotations
 
@@ -115,10 +115,10 @@ class RenderMixin:
         )
         # Above the defer limit, section bodies mount empty and fill on
         # approach (mount_section) — huge trees (notably "All decks") never
-        # mount tens of thousands of placeholder divs at once. Targeted
-        # refreshes are disabled in this mode (the DOM they'd patch may not
-        # be mounted); full renders are cheap here since bodies are empty.
+        # mount tens of thousands of placeholder divs at once. The root
+        # deck's own cards are no section: the page has them from the start.
         self._deferred = len(visible) > builder_mod.SECTION_DEFER_LIMIT
+        self._mounted = {root_node.deck_id}
         ctx = RenderContext(
             col=col, meta=meta, today=today, filters=self._filters,
             allowed=allowed, eager=self._eager, collapsed=self._collapsed_decks,
@@ -245,9 +245,19 @@ class RenderMixin:
     # ── Single-section rebuild ──
 
     def refresh_section(self, deck_id: int) -> None:
-        """Rebuild one deck section in-place and update ancestor header counts."""
+        """Rebuild one deck section in-place and update ancestor header counts.
+
+        On a deferred page only the deck's own cards are sent again, and
+        only if the page has them: a rebuilt section would mount the cards
+        of every subsection with it.
+        """
         col = mw.col
         if col is None or self._tree_root is None:
+            return
+        if self._deferred:
+            if deck_id in self._mounted:
+                self._mount_section(col, deck_id)
+            self._refresh_header_counts(col, deck_id)
             return
 
         found = self._find_node_context(deck_id)
@@ -448,13 +458,7 @@ class RenderMixin:
         self._web.eval(js)
 
     def _on_mount_section(self, col, payload: str) -> None:
-        """Serve a deferred section's cards container on approach.
-
-        Filters are recomputed for just this deck's own cids — every filter
-        is a per-card predicate, so the result matches what the full-tree
-        pass would have allowed. Cards render as the usual placeholders and
-        lazy-fill from there.
-        """
+        """Serve a deferred section's cards container on approach."""
         # A mount reply that lands after the page switched out of deferred
         # mode (e.g. the user toggled table view) would rebuild the group
         # maps the new page expects empty — drop stale requests.
@@ -464,6 +468,17 @@ class RenderMixin:
             deck_id = int(payload)
         except ValueError:
             return
+        self._mount_section(col, deck_id)
+
+    def _mount_section(self, col, deck_id: int) -> None:
+        """Send the container of *deck_id*'s own cards to a deferred page,
+        in place of the empty one or of the one sent before.
+
+        Filters are recomputed for just this deck's own cids — every filter
+        is a per-card predicate, so the result matches what the full-tree
+        pass would have allowed. Cards render as the usual placeholders and
+        lazy-fill from there.
+        """
         own_cids = col.decks.cids(DeckId(deck_id), children=False)
         meta = get_cards_metadata(col, own_cids)
         today = col.sched.today
@@ -477,7 +492,13 @@ class RenderMixin:
             allowed=allowed, eager=False, collapsed=self._collapsed_decks,
         )
         html = self._builder.build_items(ctx, items)
+        self._mounted.add(deck_id)
         self._web.eval(f"mountSection({deck_id}, {json.dumps(html)})")
+
+    def _has_cards_of(self, deck_id: int) -> bool:
+        """Whether the page holds the units of *deck_id*'s own cards. Only a
+        deferred page can be without them: until the section is mounted."""
+        return not self._deferred or deck_id in self._mounted
 
     def _on_lazy_load(self, col, payload: str) -> None:
         """Handle lazy_load bridge command: render requested cards and inject."""
