@@ -142,16 +142,30 @@ def test_get_flags_for_cards_empty_input(sample_col):
     assert card_data.get_flags_for_cards(sample_col, []) == []
 
 
-# ── get_notetypes_for_cards ──
+# ── get_flags_for_decks / get_notetypes_for_decks ──
 
 
-def test_get_notetypes_for_cards_single_type(sample_col):
+def _dids(col, *names):
+    return [col.decks.id_for_name(name) for name in names]
+
+
+def test_get_flags_for_decks_reads_only_those_decks(sample_col):
+    col = sample_col
+    col.set_user_flag_for_cards(3, [col._test_cids["elder"]])  # in Beta
+    assert card_data.get_flags_for_decks(col, _dids(col, "Parent")) == [1]
+    assert card_data.get_flags_for_decks(
+        col, _dids(col, "Parent", "Parent::Beta")
+    ) == [1, 3]
+    assert card_data.get_flags_for_decks(col, _dids(col, "Parent::Alpha")) == []
+
+
+def test_get_notetypes_for_decks_single_type(sample_col):
     basic_mid = sample_col.models.by_name("Basic")["id"]
-    cids = list(sample_col._test_cids.values())
-    assert card_data.get_notetypes_for_cards(sample_col, cids) == [(basic_mid, "Basic")]
+    dids = _dids(sample_col, "Parent", "Parent::Alpha", "Parent::Beta")
+    assert card_data.get_notetypes_for_decks(sample_col, dids) == [(basic_mid, "Basic")]
 
 
-def test_get_notetypes_for_cards_multiple_sorted_by_name(sample_col):
+def test_get_notetypes_for_decks_multiple_sorted_by_name(sample_col):
     basic_mid = sample_col.models.by_name("Basic")["id"]
     reversed_nt = sample_col.models.by_name("Basic (and reversed card)")
     note = sample_col.new_note(reversed_nt)
@@ -159,14 +173,18 @@ def test_get_notetypes_for_cards_multiple_sorted_by_name(sample_col):
     note["Back"] = "back side"
     sample_col.add_note(note, sample_col.decks.id("Parent::Beta"))
 
-    all_cids = list(sample_col._test_cids.values()) + list(note.card_ids())
-    pairs = card_data.get_notetypes_for_cards(sample_col, all_cids)
+    pairs = card_data.get_notetypes_for_decks(
+        sample_col, _dids(sample_col, "Parent", "Parent::Beta")
+    )
     assert pairs == [(basic_mid, "Basic"), (reversed_nt["id"], "Basic (and reversed card)")]
-    assert pairs == sorted(pairs, key=lambda p: p[1].lower())
+    # Only the decks asked for: the reversed note is in Beta.
+    assert card_data.get_notetypes_for_decks(
+        sample_col, _dids(sample_col, "Parent::Alpha")
+    ) == [(basic_mid, "Basic")]
 
 
-def test_get_notetypes_for_cards_empty_input(sample_col):
-    assert card_data.get_notetypes_for_cards(sample_col, []) == []
+def test_get_notetypes_for_decks_empty_input(sample_col):
+    assert card_data.get_notetypes_for_decks(sample_col, []) == []
 
 
 # ── is_io_mid / clear_caches ──
