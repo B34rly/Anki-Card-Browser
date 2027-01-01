@@ -28,6 +28,7 @@ card-browser/
 │   ├── card_state.py         Card state classification — new/learn/review, countdown, filter/sort
 │   ├── note_grouping.py      Note-level grouping + state summaries for notes display mode
 │   ├── tag_tree.py           The collection's tags as a tree split one level at a time + the search a tag stands for
+│   ├── name_filter.py        The sidebar filter's rule for whether a row's name matches
 │   ├── sidebar_searches.py   The sidebar's fixed rows (today, flags, card state, note types, saved searches) + their searches
 │   └── flags.py              Flag numbers and names, including the user's renamed flags
 ├── rendering/              Pure HTML builders — no Qt, no collection mutation
@@ -45,10 +46,12 @@ card-browser/
 │   └── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards), deck export and moving a deck, shared by sidebar + tray
 ├── sidebar/                The sidebar: one tree of sections
 │   ├── tree.py                SidebarTree widget (QTreeWidget) — places the sections, routes clicks, menus, card drops and row drags
-│   ├── decks.py               DeckSection — the Decks section: deck rows, collapse state, name filter, context menu, moving a deck by drag
+│   ├── decks.py               DeckSection — the Decks section: deck rows, collapse state, the filter's view of them, context menu, moving a deck by drag
 │   ├── searches.py            SearchSection — a section of rows that each stand for one search, read when opened
 │   ├── tags.py                TagSection — the Tags section, rows created as they are expanded; tag menu and moving a tag by drag
 │   ├── tag_ops.py             Tag rename / delete / re-parent, each a CollectionOp
+│   ├── row_filter.py          Shows, of a section's built rows, those the sidebar filter lets through
+│   ├── tag_filter.py          Builds the Tags section's rows while the filter is on, a level at a time
 │   ├── drag_assist.py         Scrolls the tree and opens rows under a dragged row
 │   └── rows.py                What sections share about a row (which rows can be dragged)
 ├── tray/                   The card tray: webview + Python↔JS bridge
@@ -152,6 +155,14 @@ unit-test directly.
 - `tag_search` / `untagged_search` / `any_tag_search` — the Anki search
   strings the sidebar's tag rows stand for, built by `col.build_search_string`
   so escaping is Anki's.
+- `TagNode.has_match_below(needle)` — whether the sidebar filter matches the
+  name of a tag below the node, without splitting the levels in between.
+
+**`name_filter.py`** — the sidebar filter's rule, one for every section and
+Anki's: `name_matches(name, needle)` is true when the typed text, case
+ignored, is found in the row's own name (one component of a deck or tag
+path, so text with `::` matches nothing). `needle_of(text)` normalises what
+was typed.
 
 **`sidebar_searches.py`**
 - `today_rows`, `flag_rows`, `card_state_rows`, `notetype_rows`,
@@ -262,6 +273,10 @@ card drops to the section that owns the row.
 - `refresh_searches(saved_searches)` rebuilds the search sections other than
   Tags. The saved searches are handed in (their store lives in
   `viewer/searches.py`); the rest is read from the collection.
+- `filter(text)` is the filter over the whole tree: it normalises the text
+  (`core/name_filter.py`) and hands it to every section; empty text ends the
+  filter and the sections put themselves back. See `row_filter.py` and
+  `tag_filter.py` below for what is shown.
 - `highlight_deck()` follows the tray's visible section only while no
   non-deck row is selected, so a clicked tag stays selected and in view.
 - `edit_mode` gates the context menus, card drops and row drags. Card drops
@@ -287,13 +302,12 @@ below it.
   sections are left alone.
 - Expansion state is persisted per collection (`cardBrowser_sidebar_collapsed`,
   a separate set from the tray's — the two views collapse independently) and
-  restored on every populate. Only user clicks write state: populate/filter
-  restore passes block the tree's signals, and an active name filter sets
-  `_filtered` so its temporary match-expansion — and clicks on that ephemeral
-  view — never persist.
-- Text filtering shows only matching deck branches, expanded for the duration
-  of the filter; clearing it restores the saved expansion state. The Tags
-  section is not filtered.
+  restored on every populate. Only user clicks write state: populate and the
+  filter block the tree's signals, and while the filter is on clicks on that
+  ephemeral view are not saved either.
+- `filter(needle)` shows the deck rows the sidebar filter lets through
+  (`row_filter.py`); ending it restores the saved expansion state. A
+  populate while the filter is on applies it to the new rows.
 - Context menu: "Add card", "Add child subdeck", "Add sibling subdeck"
   (siblings only for non-root decks), "Rename deck", "Export deck", "Delete
   deck", through the flows in `decks/ops.py`.
@@ -332,6 +346,27 @@ costs a scan of its notes, 0.66 s at 35,000 cards).
 - A tag renamed or moved to a name that is already in use is merged with
   that tag without a question, as in Anki: its notes carry the existing tag
   afterwards. One undo step takes it apart again.
+
+**`row_filter.py`** — the sidebar filter over rows that exist as items (the
+Decks section and every `SearchSection`). `show_matching(root, needle)`
+shows a row if its name matches (`core/name_filter.py`), if a row below it
+matches (it is then opened, so the match is in view), or if a row above it
+matches (so a match can be opened and browsed); it closes the other rows it
+shows, and hides the section row too when nothing is let through. A section
+row counts as a row: typing "tags" shows the whole Tags section, closed.
+
+**`tag_filter.py`** — the same rule for the Tags section, whose rows do not
+exist until their level is opened. `fill_filtered()` adds the rows of one
+level that are let through and opens the levels below that hold a match,
+nearest the top first, until 2,000 rows have been made that way; the levels
+after that stay closed with their matches inside, and are built the same way
+when the user opens them. Nothing is left out, and a one-letter filter on
+52,500 tags (nearly all match) stays under 100 ms.
+
+Each section keeps the filter's text while it is on (`_needle`): a rebuild
+(`populate`, `refresh`) applies it to the new rows, what the user opens and
+closes in the filtered view is not remembered, and ending the filter puts
+back the section row's open state and the rows the user had open.
 
 **`drag_assist.py`** — **`DragAssist`**, told where a row drag is over the
 tree: it scrolls while the drag is held within the view's auto-scroll margin
@@ -586,8 +621,10 @@ modes. It assembles the panels built by `layout.py` and `filter_bar.py` around
 the tray and owns deck navigation, the View/Edit mode and the grid/table
 toggle; the rest of its behaviour lives in three mixins (`filtering.py`,
 `auto_refresh.py`, `undo.py`, below).
-- **Left panel**: top-level deck `QComboBox`, subdeck-search `QLineEdit`, the
-  view/edit toggle and a refresh button, and a `SidebarTree`.
+- **Left panel**: top-level deck `QComboBox`, the sidebar filter `QLineEdit`,
+  the view/edit toggle and a refresh button, and a `SidebarTree`. The filter
+  box calls `SidebarTree.filter(text)` 200 ms after the last key, or at once
+  on Enter (`_filter_sidebar`).
 - **Right panel**: a two-row filter toolbar, a collapsible advanced filter panel
   (built by `filter_bar.py`), and a `CardTray` webview.
 - Connected via a `QSplitter`.

@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 from anki.collection import SearchNode
 
+from .name_filter import name_matches
+
 SEPARATOR = "::"
 
 
@@ -31,6 +33,11 @@ class TagNode:
 
     def children(self) -> list[TagNode]:
         return _split_level(self._tails, self.full_name + SEPARATOR)
+
+    def has_match_below(self, needle: str) -> bool:
+        """True if the name of a tag below this one matches *needle* (as
+        ``name_filter.name_matches`` has it)."""
+        return any(_path_matches(tail, needle) for tail in self._tails)
 
 
 def tag_roots(col) -> list[TagNode]:
@@ -58,6 +65,17 @@ def _split_level(names: Iterable[str], prefix: str) -> list[TagNode]:
         TagNode(spelling[key], prefix + spelling[key], tuple(tails[key]))
         for key in sorted(spelling)
     ]
+
+
+def _path_matches(path: str, needle: str) -> bool:
+    """True if a component of the tag path *path* matches *needle*."""
+    if needle not in path.casefold():
+        return False
+    # Found in the path as a whole: within one component, unless the needle
+    # has a colon and may lie across a separator.
+    return ":" not in needle or any(
+        name_matches(name, needle) for name in path.split(SEPARATOR)
+    )
 
 
 def tag_search(col, full_name: str) -> str:

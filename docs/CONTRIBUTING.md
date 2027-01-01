@@ -47,6 +47,7 @@ Responsibilities*.
   (SQL/IO parsing), `search.py` (card search through Anki's engine),
   `card_state.py` (state classification, sort/filter), `note_grouping.py`
   (note-level grouping), `tag_tree.py` (the tags as a lazily split tree),
+  `name_filter.py` (what the sidebar filter matches),
   `sidebar_searches.py` (the sidebar's fixed rows and their searches),
   `flags.py` (flag names). Safe to reason about without a webview in the
   picture.
@@ -60,7 +61,8 @@ Responsibilities*.
 - **`sidebar/`** — the sidebar: `tree.py` (the `SidebarTree` widget, which
   places the sections and routes events), `decks.py` (the Decks section),
   `searches.py` (a section of rows that each stand for one search),
-  `tags.py` (the Tags section, built as it is expanded).
+  `tags.py` (the Tags section, built as it is expanded), `row_filter.py` /
+  `tag_filter.py` (what the filter box shows of them).
 - **`tray/`** — the card tray webview and the Python↔JS bridge. `tray.py` owns
   the widget, the refresh pipeline and bridge dispatch; its mixins each hold
   one concern: `render.py` / `refresh.py` (full renders vs. targeted updates),
@@ -114,6 +116,8 @@ Responsibilities*.
 | Change the sidebar's Decks section     | `sidebar/decks.py`                  |
 | Change the sidebar's Tags section      | `sidebar/tags.py`, `core/tag_tree.py` |
 | Change tag rename / delete / move      | `sidebar/tag_ops.py`                |
+| Change what the sidebar filter matches | `core/name_filter.py`               |
+| Change which rows the sidebar filter shows or opens | `sidebar/row_filter.py`, `sidebar/tag_filter.py` (tags) |
 | Change scrolling / row opening under a dragged sidebar row | `sidebar/drag_assist.py` |
 | Change a sidebar search row (today, flags, card state, note types) | `core/sidebar_searches.py` |
 | Add a sidebar section of search rows   | `sidebar/tree.py` (a `SearchSection`), rows in `core/sidebar_searches.py` |

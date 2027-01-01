@@ -21,6 +21,7 @@ from aqt.qt import (
     sip,
 )
 
+from ..core.name_filter import needle_of
 from ..core.search import Join
 from ..core.sidebar_searches import (
     any_flag_search,
@@ -272,8 +273,12 @@ class SidebarTree(QWidget):
         self._decks.populate(root_node, parent_path)
 
     def filter(self, text: str) -> None:
-        """Show only deck rows whose name (or descendants) match *text*."""
-        self._decks.filter(text)
+        """Show only the rows, of every section, that *text* lets through
+        (core/name_filter.py has the rule); empty text ends the filter and
+        puts the tree back as the user had it."""
+        needle = needle_of(text)
+        for section in (self._decks, *self._search_sections):
+            section.filter(needle)
 
     def deck_id_of(self, item: QTreeWidgetItem | None) -> int | None:
         """The deck *item* stands for; None if it is no deck row."""

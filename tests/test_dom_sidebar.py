@@ -201,3 +201,19 @@ def test_dom_ctrl_click_on_a_deck_row_narrows_the_search_to_that_deck(
     shown = _cids_after_click(widget, "Decks", "Alpha", modifiers=_CTRL)
     assert widget._card_search.text() == "tag:baking deck:Parent::Alpha"
     assert shown == {cids["date"]}
+
+
+def test_dom_a_tag_row_found_by_the_sidebar_filter_still_shows_its_cards(widget, fake_mw):
+    """The filter builds the tag rows another way; a click on one must mean
+    what it means without the filter."""
+    col = fake_mw.col
+    lemon = add_basic_note(col, "Parent", "lemon", "", tags=["cooking::fruit::citrus"])
+    add_basic_note(col, "Parent", "leek", "", tags=["cooking::veg"])
+    widget._refresh_current_deck()
+    widget._sidebar.filter("citr")  # the Tags section was never opened
+
+    page, _handled = _page_after_click(widget, "Tags", "cooking", "fruit", "citrus")
+    try:
+        assert _shown_cids(page) == {lemon.card_ids()[0]}
+    finally:
+        page.close()

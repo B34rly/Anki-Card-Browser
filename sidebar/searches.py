@@ -13,6 +13,7 @@ from aqt import mw
 from aqt.qt import QTreeWidget, QTreeWidgetItem, Qt
 
 from ..core.sidebar_searches import SearchRow
+from .row_filter import show_all, show_matching
 from .rows import not_draggable
 
 _SEARCH_ROLE = Qt.ItemDataRole.UserRole + 3
@@ -34,19 +35,50 @@ class SearchSection:
         read_rows: Callable[[object], list[SearchRow]],
         root_search: Callable[[object], str] | None = None,
     ):
+        self._tree = tree
         self._read_rows = read_rows
         self._root_search = root_search
         self._root = QTreeWidgetItem(tree, [title])
         not_draggable(self._root)
         self._set_loaded(False)
         self._expanded: set[str] = set()  # labels of the open rows below the root
+        # The sidebar filter, while it is on. What the user opens and closes
+        # in that view is not remembered, nor is what the filter opens.
+        self._needle = ""
+        self._open_before_filter = False
 
     def refresh(self) -> None:
-        """Drop the rows; read them again now if the section is open."""
+        """Drop the rows; read them again now if the section is open or
+        filtered."""
         self._root.takeChildren()
         self._set_loaded(False)
-        if self._root.isExpanded():
+        if self._needle:
+            self._apply_filter()
+        elif self._root.isExpanded():
             self._load()
+
+    def filter(self, needle: str) -> None:
+        """Show only what the filter *needle* lets through; "" ends it and
+        puts the section back as it was."""
+        if needle and not self._needle:
+            self._open_before_filter = self._root.isExpanded()
+        ending = bool(self._needle) and not needle
+        self._needle = needle
+        if needle:
+            self._apply_filter()
+        elif ending:
+            self._tree.blockSignals(True)
+            show_all(self._root)
+            self._root.setExpanded(self._open_before_filter)
+            self._restore_open_rows()
+            self._tree.blockSignals(False)
+
+    def _apply_filter(self) -> None:
+        if not self._loaded:
+            self._load()
+        self._tree.blockSignals(True)
+        show_matching(self._root, self._needle)
+        self._tree.blockSignals(False)
 
     def expansion_changed(self, item: QTreeWidgetItem, expanded: bool) -> bool:
         """React to a row being opened or closed; False if it is not ours."""
@@ -56,6 +88,8 @@ class SearchSection:
             return True
         if item.parent() is not self._root:
             return False
+        if self._needle:
+            return True
         if expanded:
             self._expanded.add(item.text(0))
         else:
@@ -83,11 +117,13 @@ class SearchSection:
         col = mw.col
         if col is None:
             return
-        items = _items(self._read_rows(col))
-        self._root.addChildren(items)
-        for item in items:
-            if item.text(0) in self._expanded:
-                item.setExpanded(True)
+        self._root.addChildren(_items(self._read_rows(col)))
+        self._restore_open_rows()
+
+    def _restore_open_rows(self) -> None:
+        for i in range(self._root.childCount()):
+            item = self._root.child(i)
+            item.setExpanded(item.text(0) in self._expanded)
 
 
 def _items(rows) -> list[QTreeWidgetItem]:

@@ -271,6 +271,54 @@ def test_a_nested_deck_renamed_from_its_menu_is_handled_by_the_decks_section_alo
     assert sidebar_labels(sidebar_row(tree, "Decks", "Alpha")) == ["Deeper"]
 
 
+def _sidebar_rows_on_show(widget) -> list[str]:
+    tree = widget._sidebar._tree
+    top = tree.invisibleRootItem()
+    shown = []
+    for i in range(top.childCount()):
+        section = top.child(i)
+        if section.isHidden():
+            continue
+        shown.append(section.text(0))
+        shown += [
+            "  " + section.child(j).text(0) for j in range(section.childCount())
+            if section.isExpanded() and not section.child(j).isHidden()
+        ]
+    return shown
+
+
+def test_text_typed_in_the_sidebar_box_filters_the_whole_tree_once_typing_pauses(
+    widget, fake_mw
+):
+    from aqt.qt import Qt
+    from PyQt6.QtTest import QTest
+
+    box = widget._search
+    assert box.placeholderText() == "Filter the sidebar…"
+    unfiltered = _sidebar_rows_on_show(widget)
+
+    QTest.keyClicks(box, "bak")
+    assert _sidebar_rows_on_show(widget) == unfiltered  # not on every key
+    QTest.keyClick(box, Qt.Key.Key_Return)  # Enter does not wait for the pause
+    assert _sidebar_rows_on_show(widget) == ["Tags", "  baking"]
+
+    box.clear()
+    QTest.keyClicks(box, "bet")
+    for _ in range(50):  # the pause after the last key
+        if _sidebar_rows_on_show(widget) == ["Decks", "  Beta"]:
+            break
+        QTest.qWait(100)
+    assert _sidebar_rows_on_show(widget) == ["Decks", "  Beta"]
+
+    # Choosing the deck again rebuilds the deck rows; the filter stays on.
+    widget._refresh_current_deck()
+    assert _sidebar_rows_on_show(widget) == ["Decks", "  Beta"]
+
+    box.clear()
+    QTest.keyClick(box, Qt.Key.Key_Return)
+    assert _sidebar_rows_on_show(widget) == unfiltered
+
+
 def test_a_search_saved_from_the_star_menu_appears_in_the_sidebar(
     widget, fake_mw, monkeypatch
 ):

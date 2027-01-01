@@ -1,8 +1,8 @@
 """The Decks section of the sidebar tree: the subdecks of the deck on show.
 
 Owns the "Decks" row and the deck rows below it: building them from Anki's
-deck tree, their collapse state (persisted per collection), the name filter,
-the deck context menu and moving a deck by dropping its row on another.
+deck tree, their collapse state (persisted per collection), the sidebar
+filter's view of them, the deck context menu and moving a deck by dropping its row on another.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from aqt import mw
 from aqt.qt import QMenu, QTreeWidget, QTreeWidgetItem, QWidget, Qt
 
 from ..core.sidebar_searches import deck_search
+from .row_filter import show_all, show_matching
 from .rows import not_draggable
 from ..decks.ops import (
     confirm_delete_deck,
@@ -42,11 +43,12 @@ class DeckSection:
         # Filtered decks among the rows: Anki gives those no subdecks.
         self._filtered_decks: set[int] = set()
         self._collapsed: set[int] = set()
-        # True while a name filter is active — its match-expansion is a view
-        # aid, not a state change (mirrors the tray's force-expand on search).
-        # Code-driven expansion (populate / filter clear) blocks the tree's
-        # signals instead.
-        self._filtered: bool = False
+        # The sidebar filter, while it is on. What it opens is a view aid,
+        # not a state change (mirrors the tray's force-expand on search), and
+        # neither is what the user opens and closes in that view.
+        # Code-driven expansion (populate / filter) blocks the tree's signals.
+        self._needle = ""
+        self._open_before_filter = True
         self._root = QTreeWidgetItem(tree, ["Decks"])
         self._root.setFlags(self._root.flags() & ~Qt.ItemFlag.ItemIsSelectable)
         not_draggable(self._root)
@@ -61,7 +63,6 @@ class DeckSection:
         """
         self._shown_deck_id = int(root_node.deck_id)
         self._collapsed = self._load_collapsed()
-        self._filtered = False  # rebuilt rows start unfiltered
         self._tree.blockSignals(True)
         try:
             self._root.takeChildren()
@@ -70,6 +71,8 @@ class DeckSection:
             self._apply_saved_expansion(self._root)
         finally:
             self._tree.blockSignals(False)
+        if self._needle:
+            self._apply_filter()
 
     def deck_id(self, item: QTreeWidgetItem | None) -> int | None:
         """The deck *item* stands for; None if it is not a deck row."""
@@ -138,13 +141,12 @@ class DeckSection:
     def expansion_changed(self, item: QTreeWidgetItem, expanded: bool) -> None:
         """A row was expanded/collapsed — persist genuine user changes to decks.
 
-        Programmatic changes never get here: populate/filter-clear block the
-        tree's signals while they mutate it. An active name filter sets
-        _filtered instead — its match-expansion (and any clicks on that
-        ephemeral view) is temporary by design.
+        Programmatic changes never get here: populate and the filter block
+        the tree's signals while they mutate it. Clicks on the filtered
+        view are temporary by design.
         """
         deck_id = self.deck_id(item)
-        if deck_id is None or self._filtered:
+        if deck_id is None or self._needle:
             return
         if expanded:
             self._collapsed.discard(deck_id)
@@ -226,51 +228,29 @@ class DeckSection:
         )
         reparent_deck(self._tree, self.deck_id(source), new_parent, self._notify)
 
-    # ── Name filter ──
+    # ── The sidebar filter ──
 
-    def filter(self, text: str) -> None:
-        """Show only deck rows whose name (or descendants) match *text*.
-
-        Matching branches are expanded so hits are visible, but only for the
-        duration of the filter — clearing it restores the saved expansion
-        state, not expand-all.
-        """
-        needle = text.strip().lower()
-        if not needle:
-            self._filtered = False
-            self._set_all_visible(self._root, True)
+    def filter(self, needle: str) -> None:
+        """Show only what the filter *needle* lets through; "" ends it and
+        restores the saved expansion state."""
+        if needle and not self._needle:
+            self._open_before_filter = self._root.isExpanded()
+        ending = bool(self._needle) and not needle
+        self._needle = needle
+        if needle:
+            self._apply_filter()
+        elif ending:
             self._tree.blockSignals(True)
             try:
+                show_all(self._root)
+                self._root.setExpanded(self._open_before_filter)
                 self._apply_saved_expansion(self._root)
             finally:
                 self._tree.blockSignals(False)
-            return
-        self._filtered = True
-        self._filter_item(self._root, needle)
 
-    def _filter_item(self, item: QTreeWidgetItem, needle: str) -> bool:
-        """Recursively filter. Returns True if this item or any child matches."""
-        match = False
-        for i in range(item.childCount()):
-            child = item.child(i)
-            if child is None:
-                continue
-            child_match = self._filter_item(child, needle)
-            name = (child.text(0) or "").lower()
-            full = (child.data(0, _FULL_NAME_ROLE) or "").lower()
-            if needle in name or needle in full:
-                child_match = True
-            child.setHidden(not child_match)
-            if child_match:
-                child.setExpanded(True)
-                match = True
-        return match
-
-    @staticmethod
-    def _set_all_visible(item: QTreeWidgetItem, visible: bool) -> None:
-        for i in range(item.childCount()):
-            child = item.child(i)
-            if child is None:
-                continue
-            child.setHidden(not visible)
-            DeckSection._set_all_visible(child, visible)
+    def _apply_filter(self) -> None:
+        self._tree.blockSignals(True)
+        try:
+            show_matching(self._root, self._needle)
+        finally:
+            self._tree.blockSignals(False)

@@ -6,12 +6,14 @@ expanded. The rows are rebuilt from the collection on refresh(); which tags
 were open is remembered for the life of the widget so a rebuild does not fold
 the tree under the user. A tag row's context menu renames or deletes the tag,
 and dropping a tag row on another moves it there (tag_ops.py runs the ops).
+While the sidebar filter is on, the rows are built by tag_filter.py instead.
 """
 from __future__ import annotations
 
 from aqt import mw
 from aqt.qt import QMenu, QTreeWidget, QTreeWidgetItem, QWidget, Qt
 
+from ..core.name_filter import name_matches
 from ..core.tag_tree import (
     SEPARATOR,
     TagNode,
@@ -21,6 +23,7 @@ from ..core.tag_tree import (
     untagged_search,
 )
 from .rows import not_draggable
+from .tag_filter import fill_filtered
 from .tag_ops import confirm_delete_tag, prompt_rename_tag, reparent_tag
 
 # What a row of this section is: a TagNode, or one of the two markers below.
@@ -44,20 +47,45 @@ class TagSection:
         self._root.setChildIndicatorPolicy(_SHOW_INDICATOR)
         self._loaded = False
         self._expanded: set[str] = set()
+        # The sidebar filter, while it is on. What the user opens and closes
+        # in that view is not remembered, nor is what the filter opens.
+        self._needle = ""
+        self._open_before_filter = False
 
     def refresh(self) -> None:
-        """Drop the rows; read the tags again now if the section is open."""
+        """Drop the rows; read the tags again now if the section is open or
+        filtered."""
         self._root.takeChildren()
         self._loaded = False
-        if self._root.isExpanded():
+        if self._needle:
+            self._load_filtered()
+        elif self._root.isExpanded():
             self._load()
+
+    def filter(self, needle: str) -> None:
+        """Show only what the filter *needle* lets through; "" ends it and
+        puts the section back as it was."""
+        if needle and not self._needle:
+            self._open_before_filter = self._root.isExpanded()
+        ending = bool(self._needle) and not needle
+        self._needle = needle
+        if ending:
+            self._root.setHidden(False)
+            self._tree.blockSignals(True)
+            self._root.setExpanded(self._open_before_filter)
+            self._tree.blockSignals(False)
+        if needle or ending:
+            self.refresh()
 
     def expansion_changed(self, item: QTreeWidgetItem, expanded: bool) -> bool:
         """React to a row being opened or closed; False if it is not ours."""
         row = item.data(0, _ROW_ROLE)
         if row is None:
             return False
-        if isinstance(row, TagNode):
+        if self._needle:
+            if expanded and isinstance(row, TagNode) and item.childCount() == 0:
+                self._fill_filtered(item, row.children(), self._under_match(item))
+        elif isinstance(row, TagNode):
             if expanded:
                 self._expanded.add(row.full_name)
                 self._fill(item, row)
@@ -122,11 +150,46 @@ class TagSection:
         col = mw.col
         if col is None:
             return
+        self._root.addChild(self._untagged_row())
+        self._add_rows(self._root, tag_roots(col))
+
+    def _load_filtered(self) -> None:
+        col = mw.col
+        if col is None:
+            return
+        section_matches = name_matches(self._root.text(0), self._needle)
+        found = name_matches("Untagged", self._needle)
+        if section_matches or found:
+            self._root.addChild(self._untagged_row())
+        if self._fill_filtered(self._root, tag_roots(col), section_matches):
+            found = True
+        self._root.setHidden(not (section_matches or found))
+        self._tree.blockSignals(True)
+        self._root.setExpanded(found)
+        self._tree.blockSignals(False)
+
+    def _fill_filtered(
+        self, parent: QTreeWidgetItem, nodes: list[TagNode], under_match: bool
+    ) -> bool:
+        self._tree.blockSignals(True)
+        try:
+            return fill_filtered(parent, nodes, self._needle, under_match, _tag_row)
+        finally:
+            self._tree.blockSignals(False)
+
+    def _under_match(self, item: QTreeWidgetItem) -> bool:
+        """True if *item* or a row above it matches the filter."""
+        while item is not None:
+            if name_matches(item.text(0), self._needle):
+                return True
+            item = item.parent()
+        return False
+
+    def _untagged_row(self) -> QTreeWidgetItem:
         untagged = QTreeWidgetItem(["Untagged"])
         not_draggable(untagged)
         untagged.setData(0, _ROW_ROLE, _UNTAGGED)
-        self._root.addChild(untagged)
-        self._add_rows(self._root, tag_roots(col))
+        return untagged
 
     def _fill(self, item: QTreeWidgetItem, node: TagNode) -> None:
         if item.childCount() == 0:
@@ -135,8 +198,7 @@ class TagSection:
     def _add_rows(self, parent: QTreeWidgetItem, nodes: list[TagNode]) -> None:
         rows = []
         for node in nodes:
-            row = QTreeWidgetItem([node.name])
-            row.setData(0, _ROW_ROLE, node)
+            row = _tag_row(node)
             if node.has_children:
                 row.setChildIndicatorPolicy(_SHOW_INDICATOR)
             rows.append(row)
@@ -145,3 +207,9 @@ class TagSection:
             if node.has_children and node.full_name in self._expanded:
                 self._fill(row, node)
                 row.setExpanded(True)
+
+
+def _tag_row(node: TagNode) -> QTreeWidgetItem:
+    row = QTreeWidgetItem([node.name])
+    row.setData(0, _ROW_ROLE, node)
+    return row

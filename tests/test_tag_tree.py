@@ -36,3 +36,16 @@ def test_node_knows_its_full_name_and_whether_it_has_children(col):
     (citrus,) = fruit.children()
     assert citrus.full_name == "cooking::fruit::citrus"
     assert citrus.children() == []
+
+
+def test_a_filter_matches_within_one_part_of_a_tag_path(col):
+    """Never across the separator, also for text with a colon in it."""
+    add_basic_note(col, "Default", "f", "b", tags=["top::Mid:way::leaf"])
+    (top,) = tag_tree.tag_roots(col)
+    assert top.has_match_below("mid:w")  # case ignored; the needle is casefolded
+    assert top.has_match_below("leaf")
+    assert not top.has_match_below("top")  # its own name is not below it
+    assert not top.has_match_below("way::leaf")
+    assert not top.has_match_below("way:")
+    (mid,) = top.children()
+    assert mid.has_match_below("leaf") and not mid.has_match_below("mid")

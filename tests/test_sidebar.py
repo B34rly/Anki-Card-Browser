@@ -1,9 +1,9 @@
-"""Sidebar tree: its sections, deck collapse persistence and name filter,
-card drops, and the Tags section.
+"""Sidebar tree: its sections, deck collapse persistence, the filter over the
+whole tree, card drops, and the Tags section.
 
 The deck rows' expansion state is persisted per collection (key
 cardBrowser_sidebar_collapsed, separate from the tray's set) and restored on
-every populate; the name filter's match-expansion is temporary. Tag rows are
+every populate; what the filter opens is temporary. Tag rows are
 created as they are expanded.
 """
 from __future__ import annotations
@@ -1076,3 +1076,187 @@ def test_only_deck_and_tag_rows_can_be_dragged_and_only_in_edit_mode(qapp, fake_
     assert w._tree.dragEnabled()
     w.edit_mode = False
     assert not w._tree.dragEnabled()
+
+
+# ── The filter over the whole tree ──
+
+
+def _on_show(w) -> list[str]:
+    """The rows on show, each indented by its depth: hidden rows and the rows
+    under a closed row are left out."""
+    lines: list[str] = []
+
+    def walk(item, depth: int) -> None:
+        for i in range(item.childCount()):
+            row = item.child(i)
+            if row.isHidden():
+                continue
+            lines.append("  " * depth + row.text(0))
+            if row.isExpanded():
+                walk(row, depth + 1)
+
+    walk(w._tree.invisibleRootItem(), 0)
+    return lines
+
+
+def _filter_tree(fake_mw):
+    col = fake_mw.col
+    col.decks.id("Parent::Alpha::Seeded")
+    add_basic_note(col, "Parent", "raisin", "", tags=["cooking::fruit::dried"])
+    return _tagged_tree(fake_mw)
+
+
+def test_the_filter_shows_the_matching_rows_of_every_section_under_the_rows_above_them(
+    qapp, fake_mw
+):
+    w = _filter_tree(fake_mw)
+    w.filter("ED")  # case is ignored
+    assert _on_show(w) == [
+        "Saved Searches",  # named by the filter itself, and empty
+        "Today",
+        "  Added",
+        "  Edited",
+        "  Studied",
+        "  Rescheduled",
+        "Flags",
+        "  Red",
+        "Card State",
+        "  Suspended",
+        "  Buried",
+        "Decks",
+        "  Alpha",
+        "    Seeded",
+        "Note Types",
+        "  Basic (and reversed card)",
+        "  Basic (optional reversed card)",
+        "Tags",
+        "  Untagged",
+        "  cooking",
+        "    fruit",
+        "      dried",
+    ]
+
+
+def test_a_row_that_matches_keeps_the_rows_below_it_within_reach(qapp, fake_mw):
+    w = _filter_tree(fake_mw)
+    w.filter("fruit")
+    assert _on_show(w) == ["Tags", "  cooking", "    fruit"]
+    fruit = sidebar_row(w, "Tags", "cooking", "fruit")
+    assert w._tree.model().hasChildren(w._tree.indexFromItem(fruit))  # it has its arrow
+    fruit.setExpanded(True)
+    assert _on_show(w) == ["Tags", "  cooking", "    fruit", "      citrus", "      dried"]
+
+    w.filter("basic (and")
+    assert _on_show(w) == ["Note Types", "  Basic (and reversed card)"]
+    sidebar_row(w, "Note Types", "Basic (and reversed card)").setExpanded(True)
+    assert _on_show(w)[2:] == ["    Card 1", "    Card 2", "    Front", "    Back"]
+
+    w.filter("alpha")
+    assert _on_show(w) == ["Decks", "  Alpha"]
+    sidebar_row(w, "Decks", "Alpha").setExpanded(True)
+    assert _on_show(w) == ["Decks", "  Alpha", "    Seeded"]
+
+
+def test_a_section_named_by_the_filter_is_shown_whole(qapp, fake_mw):
+    w = _filter_tree(fake_mw)
+    w.filter("tags")
+    assert _on_show(w) == ["Tags"]
+    sidebar_row(w, "Tags").setExpanded(True)
+    assert _on_show(w) == ["Tags", "  Untagged", "  baking", "  cooking"]
+
+
+def test_clearing_the_filter_puts_the_tree_back_as_the_user_had_it(qapp, fake_mw):
+    col = fake_mw.col
+    w = _filter_tree(fake_mw)
+    sidebar_row(w, "Flags").setExpanded(True)
+    sidebar_row(w, "Note Types").setExpanded(True)
+    sidebar_row(w, "Note Types", "Cloze").setExpanded(True)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    sidebar_row(w, "Decks", "Alpha").setExpanded(False)
+    before = _on_show(w)
+    saved = _saved(col)
+    assert "    Text" in before and "    veg" in before and "    Seeded" not in before
+
+    w.filter("ed")
+    assert _on_show(w) != before
+    w.filter("due")  # a filter that follows another, and hides most sections
+    w.filter("")
+    assert _on_show(w) == before
+    assert _saved(col) == saved
+
+
+def test_rows_opened_and_closed_while_filtering_are_not_remembered(qapp, fake_mw):
+    col = fake_mw.col
+    w = _filter_tree(fake_mw)
+    sidebar_row(w, "Note Types").setExpanded(True)
+    before = _on_show(w)
+    saved = _saved(col)
+
+    w.filter("see")
+    alpha = sidebar_row(w, "Decks", "Alpha")
+    assert alpha.isExpanded()  # by the filter, for "Seeded"
+    alpha.setExpanded(False)
+
+    w.filter("(type")
+    basic = sidebar_row(w, "Note Types", "Basic (type in the answer)")
+    assert not basic.isExpanded()
+    basic.setExpanded(True)
+
+    w.filter("due")
+    assert sidebar_row(w, "Today").isExpanded()
+    sidebar_row(w, "Today").setExpanded(False)
+
+    w.filter("cook")
+    cooking = sidebar_row(w, "Tags", "cooking")
+    assert not cooking.isExpanded()
+    cooking.setExpanded(True)
+
+    w.filter("")
+    assert _on_show(w) == before  # Tags and Today closed, as they were
+    assert _saved(col) == saved
+    sidebar_row(w, "Tags").setExpanded(True)
+    assert not sidebar_row(w, "Tags", "cooking").isExpanded()
+
+
+def test_the_filter_stays_on_when_a_section_is_rebuilt(qapp, fake_mw):
+    col = fake_mw.col
+    w = _filter_tree(fake_mw)
+    w.filter("bak")
+    assert _on_show(w) == ["Tags", "  baking"]
+
+    add_basic_note(col, "Parent", "rye", "", tags=["bakery"])
+    col.decks.id("Parent::Bakes")
+    w.refresh_tags()
+    w.refresh_searches({"Baked goods": "tag:baking"})
+    w.populate(deck_node(col, "Parent"), "Parent")
+    assert _on_show(w) == [
+        "Saved Searches", "  Baked goods",
+        "Decks", "  Bakes",
+        "Tags", "  bakery", "  baking",
+    ]
+
+
+def test_a_filter_with_many_matches_opens_only_so_many_tag_rows_itself(
+    qapp, fake_mw, monkeypatch
+):
+    """One letter matches most of a big collection's tags: every level with a match
+    is there to be opened, but only the first of them are opened unasked."""
+    col = fake_mw.col
+    for top in ("p", "q", "r"):
+        for leaf in ("zqa", "zqb"):
+            add_basic_note(col, "Parent", top + leaf, "", tags=[f"{top}::{leaf}"])
+    monkeypatch.setattr(addon_module("sidebar.tag_filter"), "_AUTO_OPEN_ROWS", 3)
+    w = _make_tree(fake_mw)
+    w.filter("zq")
+    assert _on_show(w) == ["Tags", "  p", "    zqa", "    zqb", "  q", "    zqa", "    zqb", "  r"]
+    sidebar_row(w, "Tags", "r").setExpanded(True)
+    assert _on_show(w)[-3:] == ["  r", "    zqa", "    zqb"]
+
+
+def test_a_filter_that_matches_nothing_shows_nothing(qapp, fake_mw):
+    w = _filter_tree(fake_mw)
+    w.filter("zzz")
+    assert _on_show(w) == []
+    w.filter("a::b")  # a row's name is one part of a path
+    assert _on_show(w) == []

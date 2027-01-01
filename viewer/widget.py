@@ -185,13 +185,10 @@ class CardBrowserWidget(
             return
         deck_name = self._combo.itemText(index)
 
-        # Rebuild the sidebar tree (re-applying any active name filter —
-        # populate resets the tree to the saved expansion state). Under the
-        # all-decks root the children are real top-level decks, so their
-        # names must not be prefixed with the pseudo-deck's label.
+        # Rebuild the sidebar's deck rows. Under the all-decks root the
+        # children are real top-level decks, so their names must not be
+        # prefixed with the pseudo-deck's label.
         self._sidebar.populate(node, "" if int(deck_id) == 0 else deck_name)
-        if self._search.text().strip():
-            self._sidebar.filter(self._search.text())
         self._refresh_sidebar_searches()
 
         # Render all subdecks in a continuous scroll
@@ -212,10 +209,11 @@ class CardBrowserWidget(
             return
         self._on_deck_changed(index)
 
-    # ── Sidebar name filter ──
+    # ── Sidebar filter ──
 
-    def _on_search_changed(self, text: str) -> None:
-        self._sidebar.filter(text)
+    def _filter_sidebar(self) -> None:
+        self._sidebar_filter_timer.stop()  # Enter came before the pause ended
+        self._sidebar.filter(self._search.text())
 
     # ── Grid / table view ──
 
