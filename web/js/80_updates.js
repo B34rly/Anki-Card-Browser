@@ -43,12 +43,10 @@ function updateHeaderCounts(deckId, countsHtml) {
    repeats its cid inside the expanded list, so a card op that preferred
    data-group-lead would take the whole group with it. */
 function _cardEl(cid) {
-    return document.querySelector('[data-cid="' + cid + '"]')
-        || document.querySelector('[data-lazy="' + cid + '"]');
+    return shapeEl('card', cid) || shapeEl('lazy', cid);
 }
 function _groupEl(leadCid) {
-    return document.querySelector('[data-group-lead="' + leadCid + '"]')
-        || document.querySelector('[data-lazy="' + leadCid + '"]');
+    return shapeEl('group', leadCid) || shapeEl('lazy', leadCid);
 }
 function _swapUnit(old, id, html) {
     if (!old) return;

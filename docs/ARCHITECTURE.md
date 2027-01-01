@@ -544,7 +544,8 @@ one script (see `assets.py` above):
   its units in render order, taken from `data-units` (`adoptUnitLists`) and kept
   right by `forgetUnit` / `moveUnitId`. `unitIds`, `unitStep`, `unitRange` and
   `hasUnit` answer questions of order and membership without the nodes; `unitEl`
-  and `_detailUnits` give the nodes of units that have one. See *Unit order*.
+  and `_detailUnits` give the nodes of units that have one, and `shapeEl` is the
+  one way from an id to its node. See *Unit order*.
 - **`40_lazy.js`** — a second `IntersectionObserver` (400 px margin) batches
   `data-lazy` keys and requests renders via `pycmd('lazy_load:…')`; a bridge-race
   retry and a periodic rescue sweep keep placeholders from sticking; `fillCards` /
@@ -969,6 +970,17 @@ so that nothing that depends on order or membership needs a node per card.
   the first time, which go by position on screen; toggling one unit's selection
   and the suspend / bury toggle keys, which act on the focused unit's node.
   `unitEl` and `_detailUnits` serve these and only see units in the document.
+- **From an id to its node.** Every node that stands for a card or a unit has
+  an element id made of its shape and its id: `card-<cid>` on a card frame or
+  table row (beside `data-cid`), `group-<lead cid>` on a note group
+  (`data-group-lead`), `lazy-<unit id>` on a placeholder (`data-lazy`). Python
+  writes it wherever it writes the data attribute. `shapeEl(shape, id)` looks
+  it up in the browser's own index of element ids, and `unitEl`, `fillCards`
+  and the targeted updates (`_cardEl` / `_groupEl`) all go through it. A
+  selector run on the document would visit every node of the page for each
+  card; the id index costs the same at any size, stays right without upkeep
+  when a node is filled, replaced, moved or removed, and answers with nothing
+  for a unit whose node is not in the document.
 
 ## Drag & Drop
 
@@ -1017,8 +1029,10 @@ apps) are additionally refused by the page's own dragover/drop handlers
   full HTML is built only when a placeholder scrolls within 400 px of the viewport,
   in batches of up to 20. Two hardening layers keep placeholders from sticking:
   the flush retries while the `pycmd` bridge is still connecting, and a 1.5 s
-  sweep re-queues any still-unfilled placeholder near the viewport (covers
-  requests lost to a re-render racing the bridge).
+  sweep re-queues any placeholder that was asked for and is still unfilled
+  near the viewport (covers requests lost to a re-render racing the bridge).
+  It goes through the placeholders the observer asked for, not through the
+  page, so a sweep costs the same at any deck size.
 - **One stylesheet per notetype** — a card's HTML does not carry its notetype's
   CSS; the page holds each sheet once (see *Card stylesheets*). With a copy in
   every card, a fill of 20 cards made the page parse and apply 20 sheets.

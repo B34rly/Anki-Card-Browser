@@ -48,6 +48,29 @@ def test_dom_arrows_move_focus_ring(qapp, tray, fake_mw):
         page.close()
 
 
+def test_dom_arrows_step_through_table_rows(qapp, tray, fake_mw):
+    tray.set_table_view(True, persist=False)
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        rows = page.run_js(
+            "Array.from(document.querySelectorAll('.card-row'))"
+            ".map(function(r) { return r.getAttribute('data-cid'); })"
+        )
+        assert len(rows) > 2
+        focused = (
+            "Array.from(document.querySelectorAll('.card-row.kb-focus'))"
+            ".map(function(r) { return r.getAttribute('data-cid'); })"
+        )
+        for row in rows[:3]:
+            _press(page, "ArrowRight")
+            assert page.run_js(focused) == [row]
+        _press(page, "ArrowLeft")
+        assert page.run_js(focused) == [rows[1]]
+    finally:
+        page.close()
+
+
 def test_dom_enter_opens_focused_detail(qapp, tray, fake_mw):
     page = DomPage(tray._web.page_html, connected=True)
     try:

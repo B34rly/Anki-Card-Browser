@@ -120,7 +120,7 @@ def build_note_group_html(
     # level refresh/delete target it via replaceGroup/removeGroup(lead_cid).
     gk = lead_cid
     return (
-        f'<div class="{cls}" data-group-lead="{gk}" data-nid="{nid}"'
+        f'<div class="{cls}" id="group-{gk}" data-group-lead="{gk}" data-nid="{nid}"'
         f' data-card-ids="{cids_str}"'
         f' draggable="true" onclick="expandNoteGroup(this)">'
         f'  <div class="card-top-bar">'

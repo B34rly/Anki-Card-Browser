@@ -136,6 +136,35 @@ def test_range_and_select_all_cover_units_without_filled_or_present_nodes(
         assert _page_order(page) == one + two
 
 
+def test_updates_for_a_unit_without_a_node_change_nothing(big_tray, fake_mw):
+    """Python fills, replaces and removes a card whose chunk is not in the
+    document: the page keeps its nodes and its order, and nothing throws."""
+    col = fake_mw.col
+    one = _cids(col, "Big::One")
+    absent = one[4]
+    with _open_page(big_tray, connected=False) as page:
+        _drop_chunk(page, _did(col, "Big::One"), 1)
+        order = _page_order(page)
+        nodes = page.run_js("document.querySelector('.deck-section').outerHTML")
+        big_tray._web.evals.clear()
+        big_tray._on_bridge_cmd(f"lazy_load:{absent}")
+        fill = big_tray._web.evals_matching("fillCards(")
+        assert fill
+        html = fill[0][len("fillCards("):-1]
+        for call in (
+            fill[0],
+            f"replaceCard({absent}, {html}[{absent}])",
+            f"removeCard({absent})",
+        ):
+            outcome = page.run_js(
+                f"(function() {{ try {{ {call}; return 'done'; }}"
+                " catch (e) { return String(e); } })()"
+            )
+            assert outcome == "done"
+        assert page.run_js("document.querySelector('.deck-section').outerHTML") == nodes
+        assert _page_order(page) == order
+
+
 def test_overlay_steps_through_units_without_nodes(big_tray, fake_mw):
     col = fake_mw.col
     one, two = _cids(col, "Big::One"), _cids(col, "Big::Two")

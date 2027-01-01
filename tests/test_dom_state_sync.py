@@ -5,6 +5,9 @@ reopened by a refresh that raced the close animation.
 """
 from __future__ import annotations
 
+import pytest
+
+from conftest import deck_node
 from webview_harness import DomPage, js_str
 
 
@@ -55,10 +58,10 @@ def test_remove_inner_lead_card_keeps_group_frame(qapp, tray, fake_mw):
     removing the *inner* card that leads its note group tore out the whole
     group frame (the surviving cards vanished until the next render)."""
     group_html = (
-        '<div class="note-group" data-group-lead="901">'
+        '<div class="note-group" id="group-901" data-group-lead="901">'
         '<div class="note-cards-body open">'
-        '<div class="card-frame" data-cid="901"></div>'
-        '<div class="card-frame" data-cid="902"></div>'
+        '<div class="card-frame" id="card-901" data-cid="901"></div>'
+        '<div class="card-frame" id="card-902" data-cid="902"></div>'
         "</div></div>"
     )
     page = DomPage(tray._web.page_html, connected=True)
@@ -75,6 +78,45 @@ def test_remove_inner_lead_card_keeps_group_frame(qapp, tray, fake_mw):
         # group ops still remove the whole frame
         page.run_js("removeGroup(901); true")
         assert not page.run_js("!!document.querySelector('[data-group-lead=\"901\"]')")
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("shape", ["note group", "image occlusion group"])
+def test_group_is_replaced_where_it_stands(qapp, tray, fake_mw, shape):
+    """Suspending a note's cards draws their one unit again, whichever kind
+    of group the unit is."""
+    col = fake_mw.col
+    if shape == "note group":
+        note = col.new_note(col.models.by_name("Basic (and reversed card)"))
+        note["Front"], note["Back"] = "front", "back"
+        tray.display_mode = "notes"
+        unit = "document.querySelector('.note-group[data-group-lead=\"%d\"]')"
+    else:
+        col.add_image_occlusion_notetype()
+        note = col.new_note(col.models.by_name("Image Occlusion"))
+        note.fields[0] = "".join(
+            "{{c%d::image-occlusion:rect:left=.%d:top=.1:width=.1:height=.1}}<br>" % (n, n)
+            for n in (1, 2)
+        )
+        note.fields[1] = '<img src="map.png">'
+        unit = "document.querySelector('.card-frame[data-cid=\"%d\"]')"
+    col.add_note(note, col.decks.id("Groups"))
+    lead = min(note.card_ids())
+    unit %= lead
+    tray.set_deck_tree(deck_node(col, "Groups"), "Groups")
+    page = DomPage(tray._web.page_html, connected=False)
+    try:
+        page.wait_loaded()
+        tray._web.evals.clear()
+        tray._on_bridge_cmd(f"lazy_load:{lead}")
+        _replay_evals(page, tray)
+        assert page.run_js(f"{unit}.classList.contains('suspended')") is False
+
+        tray._on_bridge_cmd(f"bulk:suspend:{lead}")
+        _replay_evals(page, tray)
+        assert page.run_js(f"{unit}.classList.contains('suspended')") is True
+        assert page.run_js("document.querySelectorAll('.card-chunk > *').length") == 1
     finally:
         page.close()
 
