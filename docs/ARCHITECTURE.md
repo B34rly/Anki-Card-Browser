@@ -1493,8 +1493,9 @@ grid back; its header is the contract, this is the overview.
   (`scrollbar-gutter: stable` in `tray.css`). While a pass changes chunks, the reader's place is
   held by scrolling: the first unit on screen, of the last chunk on screen
   that has one, which an earlier pass left in place. A card filled in the
-  same task is never held (the pass may pack it anywhere), and a pass that
-  finds no such unit scrolls nothing.
+  same task is never held (the pass may pack it anywhere), nor one of a chunk
+  with a change of its own in that task (the change packs it anew), and a
+  pass that finds no such unit scrolls nothing.
 - **Pointer.** Chunk boxes overlap; units never do. Every unit is a
   `.card-frame`, which is positioned, and so lies above every chunk box for
   painting and for the pointer: a later chunk's box does not cover an earlier

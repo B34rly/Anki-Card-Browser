@@ -77,8 +77,8 @@
    interlocks are dropped when the width does (dropInterlocks).
    While a pass changes chunks, the reader's place is held in the window by
    scrolling: the first unit on screen, of the last chunk on screen that has
-   one, which an earlier pass left in place. A pass that finds no such unit on
-   screen scrolls nothing.
+   one, which an earlier pass left in place, and whose chunk had no change of its
+   own in this task. A pass that finds no such unit on screen scrolls nothing.
 
    Overlap. The boxes of interlocked chunks overlap, the units never do. A
    chunk's box has no background and its units are positioned (.card-frame),
@@ -97,6 +97,7 @@ var _interlockBudget = 50;     /* ms of one pass */
 
 var _interlockState = new WeakMap();  /* chunk → see _interlockOf */
 var _interlockChanged = new Set();    /* chunks packed anew since the last pass */
+var _interlockOwn = new Set();        /* those of them the current pass began with */
 var _interlockWoken = new Set();      /* chunks to compare with their predecessor */
 var _interlockPlaced = new WeakSet(); /* filled units a pass has left in place */
 var _interlockQueued = false;
@@ -152,6 +153,7 @@ function _interlockRun() {
     _interlockQueued = false;
     var started = performance.now();
     var origins = [];
+    _interlockOwn = new Set(_interlockChanged);
     _interlockChanged.forEach(function(chunk) {
         if (!chunk.isConnected) return;
         var state = _interlockOf(chunk);
@@ -442,7 +444,10 @@ function _interlockUnpin(chunk) {
    is a unit an earlier pass left in place: what the pass itself does to
    such a unit (its chunk pushed down, its group moved, or its chunk packed
    anew) is what the reader would otherwise see as a jump. A unit filled in this task is packed
-   anywhere by the pass, and is nobody's place yet. */
+   anywhere by the pass, and is nobody's place yet. Nor is a unit of a chunk
+   with a change of its own in this task: that change packs the chunk anew,
+   and the page would be scrolled after a card although nothing above the
+   reader grew. */
 function _interlockHold() {
     if (_interlockHeld) return;
     var unit = null;
@@ -450,7 +455,7 @@ function _interlockHold() {
     for (var i = chunks.length - 1; i >= 0 && !unit; i--) {
         var box = chunks[i].getBoundingClientRect();
         if (box.bottom <= 0 || box.top >= window.innerHeight) continue;
-        if (_interlockIsHidden(chunks[i])) continue;
+        if (_interlockIsHidden(chunks[i]) || _interlockOwn.has(chunks[i])) continue;
         unit = Array.prototype.find.call(chunks[i].children, function(el) {
             if (!_interlockPlaced.has(el)) return false;
             var b = el.getBoundingClientRect();

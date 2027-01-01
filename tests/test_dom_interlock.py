@@ -738,6 +738,30 @@ def test_fill_at_the_readers_place_does_not_scroll_the_page(seam_tray, fake_mw):
         assert {k: after.get(k) for k in shown} == shown
 
 
+def test_fill_of_the_chunk_the_reader_is_in_does_not_scroll_the_page(seam_tray, fake_mw):
+    """As above, but the second chunk's first card was filled earlier and is
+    in place. The fill packs that chunk anew, its own change; nothing above
+    the reader grew, and the page stays where it is."""
+    keys = _keys(seam_tray)
+    first = keys[:CHUNK - 1]
+    with _open(seam_tray, fake_mw.col, height=700) as page:
+        _fill(seam_tray, [page], first)
+        _fill(seam_tray, [page], [keys[CHUNK]])
+        at_seam = [k for k in _interleaved(page) if k in keys[CHUNK:2 * CHUNK]]
+        page.run_js(f"{_unit_js(at_seam[0])}.scrollIntoView({{block: 'center'}}); true")
+        spin(300)
+        scrolled = page.run_js("scrollY")
+        assert scrolled > 300
+        shown = {k: top for k, top in page.run_js(_SHOWN_JS).items() if k in first}
+        assert shown
+
+        _fill(seam_tray, [page], keys[CHUNK - 1:CHUNK + 6])
+        spin(200)
+        assert page.run_js("scrollY") == scrolled
+        after = page.run_js(_SHOWN_JS)
+        assert {k: after.get(k) for k in shown} == shown
+
+
 # ── A page width that changes ──
 
 
