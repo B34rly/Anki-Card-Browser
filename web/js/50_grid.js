@@ -17,12 +17,16 @@ function layoutGrid(container) {
     });
     container.offsetHeight; /* reflow at 1-column width */
 
+    /* A span wider than the grid would add a column of whatever width is
+       left over, and cards would be placed in it. */
+    var columns = getComputedStyle(container).gridTemplateColumns.split(' ').length;
     var measurements = [];
     cards.forEach(function(card) {
         var h1 = card.scrollHeight;
         var colSpan = 1;
         if (h1 > _gridColSpan3) colSpan = 3;
         else if (h1 > _gridColSpan2) colSpan = 2;
+        colSpan = Math.min(colSpan, columns);
         measurements.push({ el: card, h1: h1, colSpan: colSpan });
     });
 
