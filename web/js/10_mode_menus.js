@@ -13,14 +13,19 @@ setEditMode(typeof _initialEditMode === 'undefined' ? false : _initialEditMode);
 
 /* Grid density (compact/comfortable/spacious): a body class drives the CSS
    vars; cards must be re-measured since their heights change. */
-function setDensity(d) {
+function _applyDensity(d) {
     document.body.classList.remove('density-compact', 'density-spacious');
     if (d === 'compact' || d === 'spacious') {
         document.body.classList.add('density-' + d);
     }
+}
+function setDensity(d) {
+    _applyDensity(d);
     layoutAllGrids();
 }
-setDensity(typeof _initialDensity === 'undefined' ? '' : _initialDensity);
+/* Class only: the page's first layout (50_grid.js) comes after this and
+   measures with the density already in place. */
+_applyDensity(typeof _initialDensity === 'undefined' ? '' : _initialDensity);
 function closeAllCardMenus() {
     document.querySelectorAll('.card-menu.open').forEach(function(m) {
         m.classList.remove('open', 'flip-up');

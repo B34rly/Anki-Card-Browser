@@ -7,68 +7,48 @@ var _gridColSpan2 = 400;  /* height threshold for 2-column span */
 var _gridColSpan3 = 700;  /* height threshold for 3-column span */
 var _gridShrinkMin = 0.25; /* card must shrink ≥25% to keep wider span */
 
-function layoutGrid(container) {
-    var cards = container.querySelectorAll('.card-frame, .note-group, .card-placeholder');
+function layoutGrid(chunk) {
+    _measureUnits(chunk, Array.from(chunk.children));
+}
 
-    /* ── Pass 1: reset to 1-col, measure natural heights ── */
-    cards.forEach(function(card) {
-        card.style.gridRow = '';
-        card.style.gridColumn = '';
+/* Give each of *units*, all in *chunk*, the spans its content needs: the rows
+   for its height in one column, or, if it is tall and gets at least
+   _gridShrinkMin shorter across two or three columns, those columns and the
+   rows for the height it has there. Heights are read in two rounds with the
+   style changes between them, so the browser lays the chunk out twice
+   whatever the number of units. */
+function _measureUnits(chunk, units) {
+    units.forEach(function(unit) {
+        unit.style.gridRow = '';
+        unit.style.gridColumn = '';
     });
-    container.offsetHeight; /* reflow at 1-column width */
-
     /* A span wider than the grid would add a column of whatever width is
        left over, and cards would be placed in it. */
-    var columns = getComputedStyle(container).gridTemplateColumns.split(' ').length;
-    var measurements = [];
-    cards.forEach(function(card) {
-        var h1 = card.scrollHeight;
-        var colSpan = 1;
-        if (h1 > _gridColSpan3) colSpan = 3;
-        else if (h1 > _gridColSpan2) colSpan = 2;
-        colSpan = Math.min(colSpan, columns);
-        measurements.push({ el: card, h1: h1, colSpan: colSpan });
+    var columns = getComputedStyle(chunk).gridTemplateColumns.split(' ').length;
+    var measured = units.map(function(unit) {
+        var height = unit.scrollHeight;
+        var wanted = height > _gridColSpan3 ? 3 : height > _gridColSpan2 ? 2 : 1;
+        return { unit: unit, height: height, columns: Math.min(wanted, columns) };
     });
-
-    /* ── Pass 2: apply candidate column spans, re-measure, validate ── */
-    measurements.forEach(function(m) {
-        if (m.colSpan > 1) {
-            m.el.style.gridColumn = 'span ' + m.colSpan;
-        }
+    var widened = measured.filter(function(m) { return m.columns > 1; });
+    widened.forEach(function(m) {
+        m.unit.style.gridColumn = 'span ' + m.columns;
     });
-    if (measurements.some(function(m) { return m.colSpan > 1; })) {
-        container.offsetHeight; /* reflow at wider widths */
-    }
-
-    measurements.forEach(function(m) {
-        var hFinal = m.h1;
-        if (m.colSpan > 1) {
-            var h2 = m.el.scrollHeight;
-            var shrink = (m.h1 - h2) / m.h1;
-            if (shrink < _gridShrinkMin) {
+    widened.forEach(function(m) {
+        m.wideHeight = m.unit.scrollHeight;
+    });
+    measured.forEach(function(m) {
+        var height = m.height;
+        if (m.columns > 1) {
+            if ((m.height - m.wideHeight) / m.height < _gridShrinkMin) {
                 /* Widening didn't help — content is just text-tall, revert */
-                m.colSpan = 1;
-                m.el.style.gridColumn = '';
-                hFinal = m.h1;
+                m.unit.style.gridColumn = '';
             } else {
-                hFinal = h2;
+                height = m.wideHeight;
             }
         }
-        var rowSpan = Math.ceil((hFinal + _gridGap) / (_gridRowH + _gridGap));
-        m.el.style.gridRow = 'span ' + rowSpan;
+        m.unit.style.gridRow = 'span ' + Math.ceil((height + _gridGap) / (_gridRowH + _gridGap));
     });
-
-    /* ── Pass 3: final reflow for any reverted cards ── */
-    if (measurements.some(function(m) { return m.colSpan === 1; })) {
-        container.offsetHeight;
-        measurements.forEach(function(m) {
-            if (m.colSpan === 1) {
-                var h = m.el.scrollHeight;
-                var rowSpan = Math.ceil((h + _gridGap) / (_gridRowH + _gridGap));
-                m.el.style.gridRow = 'span ' + rowSpan;
-            }
-        });
-    }
 }
 
 function layoutAllGrids() {
