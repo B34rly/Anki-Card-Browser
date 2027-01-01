@@ -20,7 +20,8 @@ State contract (owned here, used by both mixins):
     _sheets           PageSheets (notetype stylesheets the page holds)
     _filters          FilterState (from the viewer toolbar)
     _search_fallback  the search to return to if Anki rejects the current one
-    _tracker          ChangeTracker (membership snapshot + mod watermark)
+    _tracker          ChangeTracker (membership snapshot, mod watermark, and
+                      the cards our own ops named as changed)
     _collapsed_decks  persisted collapsed deck ids
     _tree_root/_tree_name   the rendered DeckTreeNode + display name
     _scroll_anchor    (deck id, px depth) restored after full renders

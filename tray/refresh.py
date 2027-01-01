@@ -39,6 +39,11 @@ class RefreshMixin:
         """See ChangeTracker.consume_modified (scoped to the rendered tree)."""
         return self._tracker.consume_modified(col, self._tree_deck_ids(col))
 
+    def name_changed_cards(self, cids) -> None:
+        """An op of ours changed *cids* without stamping their mod time:
+        have the refresh that follows the op find them all the same."""
+        self._tracker.name_changed(cids)
+
     # ── Single-unit replacement ──
 
     def _replace_unit(self, col, cid: int) -> None:

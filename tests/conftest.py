@@ -263,9 +263,9 @@ def install_fake_mw(col, monkeypatch) -> FakeMainWindow:
     time, so the patching survives file moves and package splits.
 
     Also makes CollectionOp synchronous: the op runs inline on the fake
-    collection and fires ``operation_did_execute`` exactly like live Anki's
-    op pipeline (minus the background thread), so bridge-command tests see
-    their refreshes deterministically.
+    collection, then its success callback, then ``operation_did_execute``,
+    in live Anki's order (minus the background thread), so bridge-command
+    tests see their refreshes deterministically.
     """
     m = FakeMainWindow(col)
     monkeypatch.setattr("aqt.mw", m, raising=False)
@@ -283,9 +283,11 @@ def install_fake_mw(col, monkeypatch) -> FakeMainWindow:
             result if isinstance(result, OpChanges)
             else getattr(result, "changes", result)
         )
-        gui_hooks.operation_did_execute(changes, initiator)
-        if self._success:
-            self._success(result)
+        try:
+            if self._success:
+                self._success(result)
+        finally:
+            gui_hooks.operation_did_execute(changes, initiator)
 
     monkeypatch.setattr(CollectionOp, "run_in_background", run_sync)
     return m
