@@ -20,7 +20,8 @@ from aqt import mw
 from ..core.card_data import (
     get_cards_metadata,
     get_flags_for_cards,
-    get_notetypes_for_cards,
+    get_flags_for_decks,
+    get_notetypes_for_decks,
     get_subtree_cids,
     get_tags_for_decks,
     notetype_names,
@@ -257,7 +258,7 @@ class RenderMixin:
         if self._deferred:
             if deck_id in self._mounted:
                 self._mount_section(col, deck_id)
-            self._refresh_header_counts(col, deck_id)
+            self._refresh_header_counts(col, [deck_id])
             return
 
         found = self._find_node_context(deck_id)
@@ -288,30 +289,31 @@ class RenderMixin:
 
         # Update ancestor header counts (the rebuilt section's own header is
         # already fresh — build_section embeds current counts).
-        self._refresh_header_counts(col, deck_id, include_self=False)
+        self._refresh_header_counts(col, [deck_id], include_self=False)
 
     # ── Header counts and title ──
 
-    def _refresh_header_counts(self, col, deck_id: int, include_self: bool = True) -> None:
-        """Update the header count badges for a section and/or its ancestors.
+    def _refresh_header_counts(self, col, deck_ids, include_self: bool = True) -> None:
+        """Update the header count badges of the sections of *deck_ids*
+        (unless *include_self* is off) and of every deck above them.
 
-        Fetches metadata once — the topmost ancestor's subtree is a superset
-        of every other target's — instead of re-querying per header.
+        Only those decks' cards are read, once: a change to a card cannot
+        alter any other header.
         """
         if self._tree_root is None:
             return
-        targets: list[int] = []
-        if include_self and self._find_node_context(deck_id) is not None:
-            targets.append(deck_id)
-        # The tree root renders as the widget title, not a section header.
-        targets.extend(
-            a for a in self._ancestor_deck_ids(deck_id)
-            if a != self._tree_root.deck_id
-        )
+        targets: set[int] = set()
+        for deck_id in deck_ids:
+            if include_self:
+                targets.add(deck_id)
+            targets.update(self._ancestor_deck_ids(deck_id))
+        # The tree root renders as the widget title, not a section header,
+        # and decks above it are not on the page at all.
+        targets = {d for d in targets if self._find_node_context(d) is not None}
         if not targets:
             return
         cid_lists = {d: col.decks.cids(DeckId(d), children=True) for d in targets}
-        meta = get_cards_metadata(col, max(cid_lists.values(), key=len))
+        meta = get_cards_metadata(col, list(set().union(*cid_lists.values())))
         today = col.sched.today
         for d, cids in cid_lists.items():
             sc = self._builder.state_counts_html(col, cids, meta, today)
@@ -326,37 +328,20 @@ class RenderMixin:
         """
         if self._tree_root is None:
             return
-        all_cids = get_subtree_cids(col, self._tree_root.deck_id)
+        deck_ids = self._tree_deck_ids(col)
         if notes_changed:
             self.tags_changed.emit()
-            self.notetypes_updated.emit(get_notetypes_for_cards(col, all_cids))
+            self.notetypes_updated.emit(get_notetypes_for_decks(col, deck_ids))
         if cards_changed:
-            self.flags_updated.emit(get_flags_for_cards(col, all_cids))
-
-    def _refresh_all_header_counts(self, col) -> None:
-        """Update all section header counts without touching card content."""
-        if self._tree_root is None:
-            return
-        root_cids = get_subtree_cids(col, self._tree_root.deck_id)
-        meta = get_cards_metadata(col, root_cids)
-        today = col.sched.today
-        self._update_section_counts(col, self._tree_root, meta, today)
-        self._update_title(col)
-
-    def _update_section_counts(self, col, node, meta, today) -> None:
-        """Recursively update header counts for all sections."""
-        for child in node.children:
-            deck_id = child.deck_id
-            all_cids = col.decks.cids(DeckId(deck_id), children=True)
-            sc = self._builder.state_counts_html(col, all_cids, meta, today)
-            self._web.eval(f"updateHeaderCounts({deck_id}, {json.dumps(sc)})")
-            self._update_section_counts(col, child, meta, today)
+            self.flags_updated.emit(get_flags_for_decks(col, deck_ids))
 
     def _update_title(self, col) -> None:
         """Recalculate and update the header title with current card counts."""
         if self._tree_root is None:
             return
-        all_cids = get_subtree_cids(col, self._tree_root.deck_id)
+        # The tree's cards as of the op's membership diff, which every
+        # targeted refresh follows: no second read of the tree.
+        all_cids = list(self._tracker.known_cards)
         # Metadata is needed for notes-mode counts and state/criteria filters.
         needs_meta = bool(
             self._builder.display_mode == "notes"

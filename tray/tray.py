@@ -284,7 +284,10 @@ class CardTray(
         try:
             structural = self.sync_external_changes(col)
             if structural != "full" and (changes.card or changes.note):
-                self._refresh_modified(col, structural_handled=structural == "spot")
+                self._refresh_modified(
+                    col, notes=bool(changes.note),
+                    structural_handled=structural == "spot",
+                )
             # A full render resets the overlay (and clears _open_detail);
             # targeted paths re-push it so it can't go stale — and if its
             # unit was deleted, the failed push closes it.

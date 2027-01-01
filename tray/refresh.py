@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 
-from anki.cards import CardId
 from anki.decks import DeckId
 
 from ..core.card_data import (
@@ -35,9 +34,11 @@ class RefreshMixin:
         """Card ids currently rendered in the tree (view of the snapshot keys)."""
         return self._tracker.known_cards.keys()
 
-    def consume_modified(self, col):
+    def consume_modified(self, col, notes: bool = True):
         """See ChangeTracker.consume_modified (scoped to the rendered tree)."""
-        return self._tracker.consume_modified(col, self._tree_deck_ids(col))
+        return self._tracker.consume_modified(
+            col, self._tree_deck_ids(col), notes
+        )
 
     def name_changed_cards(self, cids) -> None:
         """An op of ours changed *cids* without stamping their mod time:
@@ -60,33 +61,6 @@ class RefreshMixin:
             # The unit vanished mid-refresh; the caller's counts pass keeps
             # the page coherent and the next full render reconciles the rest.
             pass
-
-    def _targeted_refresh_card(self, col, cid: int) -> None:
-        """Re-render a single card / group in place, without a page reload.
-
-        With active filters the card might now be excluded, so the whole
-        section is rebuilt instead (still no full-page reload).
-        """
-        try:
-            deck_id = col.get_card(CardId(cid)).did
-        except Exception:
-            # Card might not exist (edge case); fall back to a full re-render
-            self.refresh_tree()
-            return
-
-        if self._filters.active:
-            if self._tree_root is not None:
-                if deck_id == self._tree_root.deck_id:
-                    # Card is in the root deck's own area — not a section.
-                    self._render_deck_tree(emit_tags=False)
-                else:
-                    self.refresh_section(deck_id)
-                self._update_title(col)
-            return
-
-        self._replace_unit(col, cid)
-        self._refresh_header_counts(col, deck_id)
-        self._update_title(col)
 
     def refresh_note(self, col, nid: int, cids) -> None:
         """Re-render the on-screen card(s) for a single edited note.
@@ -133,11 +107,12 @@ class RefreshMixin:
             if cid in on_page and cid not in covered:
                 self._replace_unit(col, cid)
 
-        for deck_id in affected_decks:
-            self._refresh_header_counts(col, deck_id)
+        self._refresh_header_counts(col, affected_decks)
         self._update_title(col)
 
-    def _refresh_modified(self, col, structural_handled: bool = False) -> None:
+    def _refresh_modified(
+        self, col, notes: bool = True, structural_handled: bool = False
+    ) -> None:
         """Refresh the notes an op touched, found via mod times.
 
         ``OpChanges`` says *that* something changed but not *what*; the
@@ -147,9 +122,11 @@ class RefreshMixin:
         pinpointed (undo restores old mod times, so nothing matches).
         *structural_handled* means membership changes were already
         spot-applied — an empty sweep is then expected (e.g. a deletion
-        leaves no modified rows behind), not a pinpoint miss.
+        leaves no modified rows behind), not a pinpoint miss. *notes* is
+        whether the op reports a note change; without one only cards are
+        looked at.
         """
-        card_rows, nids, changed_anywhere = self.consume_modified(col)
+        card_rows, nids, changed_anywhere = self.consume_modified(col, notes)
         nid_set = set(nids)
         nid_set.update(nid for _cid, nid in card_rows)
 
@@ -271,7 +248,12 @@ class RefreshMixin:
         for cid in removed:
             self._web.eval(f"removeCard({cid})")
 
-        self._refresh_all_header_counts(col)
+        self._refresh_header_counts(
+            col,
+            {previous[c] for c in removed | moved}
+            | {current[c] for c in added | moved},
+        )
+        self._update_title(col)
         return "spot"
 
     def _plan_unit_moves(self, moved, current) -> list[tuple[str, int, int]] | None:

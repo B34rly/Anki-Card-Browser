@@ -151,16 +151,37 @@ def notetype_names(col, mids) -> list[tuple[int, str]]:
     return sorted(pairs, key=lambda p: p[1].lower())
 
 
-def get_notetypes_for_cards(col, card_ids: Sequence[int]) -> list[tuple[int, str]]:
-    """Sorted (mid, name) pairs of the notetypes present among *card_ids*."""
-    if not card_ids:
-        return []
+def get_flags_for_decks(col, deck_ids: Sequence[int]) -> list[int]:
+    """Sorted distinct non-zero flag values among the cards in *deck_ids*.
+
+    Walks the indexed ``cards.did`` column, which for a whole deck tree is
+    much cheaper than get_flags_for_cards over its cards.
+    """
+    flag_set: set[int] = set()
+    for (f,) in _query_in_chunks(
+        col,
+        "SELECT DISTINCT flags FROM cards WHERE did IN ({ph}) AND flags != 0",
+        deck_ids,
+    ):
+        flag_set.add(f)
+    return sorted(flag_set)
+
+
+def get_notetypes_for_decks(col, deck_ids: Sequence[int]) -> list[tuple[int, str]]:
+    """Sorted (mid, name) pairs of the notetypes with a card in *deck_ids*.
+
+    Asks for each notetype whether one of its notes has a card there, going
+    through its notes (``notes.mid`` is indexed) until one does. The nested
+    EXISTS is what fixes that order: written as a join, SQLite walks the
+    decks' cards once per notetype, all of them for a notetype without notes.
+    """
     mids: set[int] = set()
     for (mid,) in _query_in_chunks(
         col,
-        "SELECT DISTINCT n.mid FROM cards c JOIN notes n ON c.nid = n.id "
-        "WHERE c.id IN ({ph})",
-        card_ids,
+        "SELECT id FROM notetypes WHERE EXISTS ("
+        "SELECT 1 FROM notes n WHERE n.mid = notetypes.id AND EXISTS ("
+        "SELECT 1 FROM cards c WHERE c.nid = n.id AND c.did IN ({ph})))",
+        deck_ids,
     ):
         mids.add(mid)
     return notetype_names(col, mids)
