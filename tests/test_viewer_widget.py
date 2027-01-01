@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import addon_module
+from conftest import addon_module, install_fake_mw
 
 
 @pytest.fixture
@@ -27,6 +27,58 @@ def widget(qapp, fake_mw, fake_webview_cls, monkeypatch):
 def test_widget_constructs_and_renders(widget, fake_mw):
     assert widget.tray._tree_root is not None
     assert "Parent" in widget.tray.title
+
+
+def test_opening_sends_no_js_to_the_blank_preload_document(
+    qapp, col, fake_webview_cls, monkeypatch
+):
+    """Regression: opening the browser logged `Uncaught ReferenceError:
+    setEditMode is not defined`. A webview runs an eval at once unless a page
+    load is pending, so state applied before the first render reached the
+    blank initial document, which has none of the tray's script."""
+    from webview_harness import DomPage, js_str
+
+    install_fake_mw(col, monkeypatch)
+    col.set_config("cardBrowser_density", "compact")
+    preload_evals: list[str] = []
+
+    class RecordingWebView(fake_webview_cls):
+        def eval(self, js):
+            if not self.pages:
+                preload_evals.append(js)
+            super().eval(js)
+
+    monkeypatch.setattr(addon_module("tray.tray"), "TrayWebView", RecordingWebView)
+    w = addon_module("viewer.widget").CardBrowserWidget()
+    try:
+        w._populate_combo()  # normally deferred via QTimer.singleShot
+        first_page = w.tray._web.pages[0]
+    finally:
+        w.cleanup()
+
+    blank = DomPage("")
+    try:
+        blank.wait_loaded()
+        errors = [
+            blank.run_js(
+                "(function(){try{(0,eval)(%s);return null}"
+                "catch(e){return String(e)}})()" % js_str(js)
+            )
+            for js in preload_evals
+        ]
+    finally:
+        blank.close()
+    assert [e for e in errors if e] == []
+
+    # The pre-render state still reaches the first page, baked in.
+    page = DomPage(first_page)
+    try:
+        page.wait_loaded()
+        classes = page.run_js("document.body.className").split()
+    finally:
+        page.close()
+    assert "view-mode" not in classes  # default_edit_mode is on
+    assert "density-compact" in classes
 
 
 def test_filter_change_consumes_pending_search_debounce(widget, fake_mw):

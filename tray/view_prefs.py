@@ -118,4 +118,4 @@ class ViewPrefsMixin:
                 mw.col.set_config(self._DENSITY_KEY, density)
             except Exception:
                 pass
-        self._web.eval(f"setDensity({json.dumps(density)})")
+        self._sync_page(f"setDensity({json.dumps(density)})")
