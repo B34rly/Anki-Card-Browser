@@ -54,7 +54,11 @@ card-browser/
 │   ├── assets.py               Loads web/tray.css and the concatenated web/js/*.js
 │   └── webview.py              TrayWebView — drag-source gating
 ├── viewer/                 The outer widget + host modes
-│   ├── widget.py               CardBrowserWidget (layout, toolbar, filters, mode, auto-refresh)
+│   ├── widget.py               CardBrowserWidget — assembles the panels; deck navigation, View/Edit mode, grid/table toggle
+│   ├── layout.py               Panel builders: deck panel, search row, view row
+│   ├── filtering.py            FilteringMixin — search box + history, state chips, filter dropdowns, sort
+│   ├── auto_refresh.py         AutoRefreshMixin — refresh on structural changes and finished syncs
+│   ├── undo.py                 UndoMixin — undo / redo buttons
 │   ├── filter_bar.py           Advanced filter panel + criteria builders + active-filter chips
 │   ├── searches.py             Saved searches (☆ menu) — named queries in the collection config
 │   ├── hosts.py                CardBrowserWindow / EmbeddedBrowser + open_card_browser()
@@ -381,7 +385,10 @@ from in-app drag sources (see *Drag & Drop*).
 ### `viewer/` — the outer widget + host modes
 
 **`widget.py`** — **`CardBrowserWidget`**, the core `QWidget`, used by both host
-modes:
+modes. It assembles the panels built by `layout.py` and `filter_bar.py` around
+the tray and owns deck navigation, the View/Edit mode and the grid/table
+toggle; the rest of its behaviour lives in three mixins (`filtering.py`,
+`auto_refresh.py`, `undo.py`, below).
 - **Left panel**: top-level deck `QComboBox`, subdeck-search `QLineEdit`, the
   view/edit toggle and a refresh button, and a `DeckTree` sidebar.
 - **Right panel**: a two-row filter toolbar, a collapsible advanced filter panel
@@ -393,6 +400,15 @@ modes:
 
 It wires signals between components: clicking a sidebar deck scrolls the tray;
 scrolling the tray highlights the sidebar; creating/deleting subdecks refreshes both.
+
+**`layout.py`** — the panel builders `build_deck_panel`, `build_search_row` and
+`build_view_row`. Each creates one panel's controls, stores the ones the widget
+needs later as attributes on it, wires their signals to the widget's handlers
+and returns the panel. No behaviour lives there.
+
+**`filtering.py`** — **`FilteringMixin`**: gathers the toolbar's state and pushes
+it to the tray (`_apply_filters` is the single exit), and keeps the controls in
+step with what the tray reports back.
 
 **Filter toolbar (Row 1):** content search (`QLineEdit`, 300 ms debounce,
 history-fed `QCompleter`; Ctrl+F — a `QShortcut` here plus the `focus_search`
@@ -411,7 +427,12 @@ active advanced filters as removable chips (`filter_bar.py::update_filter_chips`
 — each chip clears just its own filter; replaced the old summary label), the
 sort dropdown (10 modes) and an asc/desc direction toggle.
 
-**Auto-refresh** (see *Refresh Strategy* below).
+**`auto_refresh.py`** — **`AutoRefreshMixin`**: rebuilds the dropdown, sidebar
+and tray on structural (deck / notetype) changes and after a sync (see
+*Refresh Strategy* below).
+
+**`undo.py`** — **`UndoMixin`**: the undo / redo buttons, kept in step with the
+collection's undo stack after every op.
 
 **`filter_bar.py`** — `FLAG_NAMES`; `build_filter_panel` (tag/flag/notetype
 combos plus min/max ranges for ease (%), interval (days), lapses and reviews,
@@ -522,7 +543,7 @@ The browser keeps itself in sync without full page reloads wherever possible.
   op's success callback — see `web/js/90_toast.js`) rather than Anki's native
   tooltip window, which looks foreign over the styled grid. Two handlers are
   registered on the hook, split by what changed:
-  - `CardBrowserWidget._on_operation_did_execute` (`viewer/widget.py`) handles
+  - `CardBrowserWidget._on_operation_did_execute` (`viewer/auto_refresh.py`) handles
     `changes.deck` / `changes.notetype` — repopulates the deck dropdown and
     fully re-renders (renames keep ids but change labels/templates).
   - `CardTray._on_operation_did_execute` (`tray/tray.py`) handles everything

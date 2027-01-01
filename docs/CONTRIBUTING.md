@@ -65,7 +65,9 @@ Responsibilities*.
   helpers. Start with `tray/tray.py`'s module docstring — it documents the
   shared state contract used across the package.
 - **`viewer/`** — the outer widget and its two host modes: `widget.py`
-  (`CardBrowserWidget`), `filter_bar.py` (advanced filter panel), `hosts.py`
+  (`CardBrowserWidget`: assembles the panels, deck navigation, mode), `layout.py`
+  (panel builders), `filtering.py` / `auto_refresh.py` / `undo.py` (its
+  behaviour mixins), `filter_bar.py` (advanced filter panel), `hosts.py`
   (window/embedded hosts + `open_card_browser()`), `style.py` (Qt stylesheet +
   icons).
 - **`web/`** — `tray.css` plus `web/js/*.js`. The JS files are numbered and
@@ -92,7 +94,9 @@ Responsibilities*.
 | Change a persisted view preference     | `tray/view_prefs.py`                |
 | Change filter/sort behavior            | `tray/filters.py`                   |
 | Change external-change detection       | `tray/sync.py`                      |
-| Change the window layout / toolbar / hosts | `viewer/widget.py`, `viewer/hosts.py` |
+| Change the window layout / toolbar controls | `viewer/layout.py`, `viewer/widget.py` |
+| Change how toolbar filters, search or sort behave | `viewer/filtering.py`          |
+| Change the window / embedded hosts     | `viewer/hosts.py`                   |
 | Change the advanced filter panel       | `viewer/filter_bar.py`              |
 | Change the sidebar tree                | `decks/sidebar.py`                  |
 | Change deck data queries               | `decks/data.py`                     |
