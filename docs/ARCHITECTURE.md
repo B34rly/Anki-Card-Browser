@@ -551,9 +551,13 @@ criteria, once over the whole subtree; it raises `InvalidSearch` for a search
 Anki rejects, which `RenderMixin._filter_pass` handles for every caller) and
 `order_cids` (per-section sort).
 
-**`sync.py`** — **`ChangeTracker`**: the two per-render snapshots that answer
-"what exactly changed" when Anki's `OpChanges` only says *that* something did.
+**`sync.py`** — **`ChangeTracker`**: what answers "what exactly changed" when
+Anki's `OpChanges` only says *that* something did: two per-render snapshots,
+and the cards an op of the tray's own named.
 - `known_cards` (cid → deck id) and `mod_watermark`, set by `snapshot()`.
+- `name_changed(cids)` — cards the next sweep reports whatever their `mod`
+  says, for an op of ours that does not stamp it (see *Refresh Strategy*).
+  A full render forgets them, as it shows every card afresh.
 - `diff_membership(current)` → `(added, removed, moved, previous)` — also
   adopts *current* as the new `known_cards` snapshot, so it doubles as the
   record step: our own moves/adds/removes fold in exactly like an external

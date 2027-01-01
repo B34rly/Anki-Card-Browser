@@ -45,16 +45,27 @@ def _toast(parent, msg: str) -> None:
         pass  # never let feedback break the op's success path
 
 
-def _start_op(parent, op, msg: str | None = None) -> None:
-    """Run *op* through CollectionOp (undo + op hook), toasting on success."""
-    _run_op(parent, CollectionOp(parent, op), msg)
+def _start_op(parent, op, msg: str | None = None, unstamped=()) -> None:
+    """Run *op* through CollectionOp (undo + op hook); see _run_op."""
+    _run_op(parent, CollectionOp(parent, op), msg, unstamped)
 
 
-def _run_op(parent, collection_op, msg: str | None = None) -> None:
+def _run_op(parent, collection_op, msg: str | None = None, unstamped=()) -> None:
     """Run a CollectionOp as the tray's own, toasting *msg* on success (in
-    place of whatever feedback the op came with)."""
-    if msg:
-        collection_op.success(lambda _res: _toast(parent, msg))
+    place of whatever feedback the op came with).
+
+    *unstamped* are the cards the op changes without stamping their mod time.
+    The tray finds what an op changed by mod time, so it is told of these:
+    on success, which Anki reports before it fires the op hook.
+    """
+    def on_success(_res) -> None:
+        if unstamped:
+            parent.name_changed_cards(unstamped)
+        if msg:
+            _toast(parent, msg)
+
+    if msg or unstamped:
+        collection_op.success(on_success)
     collection_op.run_in_background(initiator=parent)
 
 
@@ -82,7 +93,10 @@ def apply_scheduling_action(parent, col, action: str, cids) -> bool:
     if action.startswith("flag_"):
         flag = int(action[5:])
         msg = f"Cleared flag on {label}" if flag == 0 else f"Flagged {label}"
-        _start_op(parent, lambda c: c.set_user_flag_for_cards(flag, cids), msg)
+        _start_op(
+            parent, lambda c: c.set_user_flag_for_cards(flag, cids), msg,
+            unstamped=cids,
+        )
     elif action == "suspend":
         _start_op(parent, lambda c: c.sched.suspend_cards(cids), f"Suspended {label}")
     elif action == "unsuspend":

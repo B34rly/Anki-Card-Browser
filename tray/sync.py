@@ -1,29 +1,39 @@
 """External-change tracking: what did the last render show, what changed since.
 
-ChangeTracker keeps the two per-render snapshots that let the tray answer
-"what exactly changed" when Anki only says *that* something changed
-(OpChanges carries no ids):
+ChangeTracker keeps what lets the tray answer "what exactly changed" when
+Anki only says *that* something changed (OpChanges carries no ids):
 
 - ``known_cards``: cid → deck id for everything rendered, diffed against the
   live collection to spot adds / removals / moves between sections.
 - ``mod_watermark``: epoch-seconds; cards/notes with ``mod`` at or past it
   changed since the last sweep.
+- the cards an op of the tray's own named as changed (``name_changed``), for
+  the ops that leave ``mod`` as it was: Anki's flag op does. The watermark
+  cannot see those, and the tray knows which cards it sent.
 """
 from __future__ import annotations
 
 import time
+
+from ..core.card_data import get_cards_metadata
 
 
 class ChangeTracker:
     def __init__(self) -> None:
         self.known_cards: dict[int, int] = {}
         self.mod_watermark: int = int(time.time())
+        self._named: set[int] = set()
 
     def snapshot(self, meta: dict) -> None:
         """Record what a full render is about to show."""
         self.known_cards = {cid: m["did"] for cid, m in meta.items()}
         self.mod_watermark = int(time.time())
+        self._named.clear()
 
+    def name_changed(self, cids) -> None:
+        """Have the next sweep report *cids* as modified, whatever their
+        ``mod`` says."""
+        self._named.update(int(c) for c in cids)
 
     def diff_membership(self, current: dict[int, int]):
         """Diff the live cid→deck map against the snapshot and adopt it.
@@ -53,17 +63,23 @@ class ChangeTracker:
         *whole collection* has no matching row — the undo signature (undo
         restores old mod times), which callers answer with a full re-render.
         Second-resolution overlap can re-report an item; refreshes are
-        idempotent so that is harmless.
+        idempotent so that is harmless. The cards named since the last sweep
+        are among ``card_rows`` wherever they are, and are then forgotten.
         """
         wm = self.mod_watermark
         self.mod_watermark = int(time.time())
+        named = [
+            (cid, m["nid"])
+            for cid, m in get_cards_metadata(col, list(self._named)).items()
+        ]
+        self._named.clear()
         dids = tree_deck_ids
         if not dids or len(dids) > 900:
             # No tree, or too many decks for one IN clause (SQLite parameter
             # limit) — fall back to whole-table sweeps; callers filter by nid.
             cards = col.db.all("SELECT id, nid FROM cards WHERE mod >= ?", wm)
             nids = col.db.list("SELECT id FROM notes WHERE mod >= ?", wm)
-            return cards, nids, True
+            return cards + named, nids, True
         ph = ",".join("?" * len(dids))
         cards = col.db.all(
             f"SELECT id, nid FROM cards WHERE did IN ({ph}) AND mod >= ?",
@@ -74,6 +90,7 @@ class ChangeTracker:
             f"(SELECT nid FROM cards WHERE did IN ({ph}))",
             wm, *dids,
         )
+        cards += named
         if cards or nids:
             return cards, nids, True
         changed = col.db.scalar(
