@@ -896,8 +896,9 @@ markup in fields. Nothing is matched in Python.
   are a reading aid, not a record of what Anki matched.
 - **From code**: `FilteringMixin.set_search_query(query)` is the one entry
   point for "show the cards matching this Anki query in the current view". It
-  puts the query in the box and applies it at once; the saved-search menu uses
-  it, and so should anything else that searches (sidebar rows, for instance).
+  puts the query in the box and applies it at once; the saved-search menu and
+  the sidebar's rows (`search_requested`) use it, and so should anything else
+  that searches.
   `current_search()` returns the box's text, for combining a new term with it
   through `col.join_searches` / `col.replace_in_search_node` as Anki's sidebar
   does.
