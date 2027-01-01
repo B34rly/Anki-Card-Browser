@@ -87,10 +87,6 @@ class RenderMixin:
         meta = get_cards_metadata(col, all_cids)
         today = col.sched.today
 
-        # Snapshot what this render shows, so external changes can be diffed
-        # (membership by deck) and pinpointed (mod-time watermark).
-        self._tracker.snapshot(meta)
-
         # Emit available flags/notetypes for the toolbar (only on deck
         # change). meta already carries every card's mid — no notetype SQL.
         # Tags are only announced as changed: reading them costs about as
@@ -104,6 +100,10 @@ class RenderMixin:
 
         # One filter pass over the whole subtree; sections intersect against it.
         allowed = self._filter_pass(col, root_node.deck_id, all_cids, meta, today)
+        # Snapshot what this render shows, so external changes can be diffed
+        # (membership by deck), pinpointed (mod-time watermark) and, under
+        # filters, told apart by whether the card was on the page.
+        self._tracker.snapshot(meta, allowed)
         visible = all_cids if allowed is None else [c for c in all_cids if c in allowed]
         self.match_count_updated.emit(
             len(visible), len(all_cids), self._filters.active
@@ -180,7 +180,7 @@ class RenderMixin:
 
         self._render_page(body, restore_scroll=True)
 
-    def _filter_pass(self, col, deck_id: int, card_ids, meta, today):
+    def _filter_pass(self, col, deck_id: int, card_ids, meta, today, few=False):
         """compute_allowed for the tray's filters over *deck_id*'s *card_ids*.
 
         set_filters only accepts a search Anki can parse, but Anki compiles
@@ -192,7 +192,7 @@ class RenderMixin:
         while True:
             try:
                 return compute_allowed(
-                    col, card_ids, meta, today, self._filters, deck_id
+                    col, card_ids, meta, today, self._filters, deck_id, few
                 )
             except InvalidSearch as err:
                 self._filters = replace(
@@ -342,17 +342,13 @@ class RenderMixin:
         # The tree's cards as of the op's membership diff, which every
         # targeted refresh follows: no second read of the tree.
         all_cids = list(self._tracker.known_cards)
-        # Metadata is needed for notes-mode counts and state/criteria filters.
-        needs_meta = bool(
-            self._builder.display_mode == "notes"
-            or self._filters.active_chips or self._filters.criteria
-        )
+        # Which of them the page shows is the tracker's to say as well: the
+        # filters are not run again. Metadata is for notes-mode counts.
+        needs_meta = self._builder.display_mode == "notes"
         meta = get_cards_metadata(col, all_cids) if (needs_meta and all_cids) else None
         today = col.sched.today if all_cids else 0
-        allowed = self._filter_pass(
-            col, self._tree_root.deck_id, all_cids, meta or {}, today
-        )
-        visible = all_cids if allowed is None else [c for c in all_cids if c in allowed]
+        shown = self._tracker.shown
+        visible = all_cids if shown is None else [c for c in all_cids if c in shown]
         self.title = self._builder.title_text(
             col, self._tree_name, visible, all_cids, meta, today
         )
@@ -531,14 +527,7 @@ class RenderMixin:
     def shows_card(self, cid: int) -> bool:
         """Whether *cid* is among the cards of the current page: in the deck
         on show and not filtered out."""
-        col = mw.col
-        if col is None or not self.holds_card(cid):
-            return False
-        allowed = self._filter_pass(
-            col, self._tree_root.deck_id, [cid],
-            get_cards_metadata(col, [cid]), col.sched.today,
-        )
-        return allowed is None or cid in allowed
+        return self._tracker.shows(cid)
 
     def reveal_card(self, cid: int) -> None:
         """Scroll the page to the unit *cid* is in and put the focus ring on

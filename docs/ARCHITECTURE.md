@@ -545,7 +545,17 @@ proven correct.
   rebuild as groups via `PageBuilder.unit_html`).
 - **`refresh_note(col, nid, cids)`**: re-renders every on-screen shape a note's
   cards render as (cards can span sections, producing several groups and/or
-  standalone cards), then updates counts/title once.
+  standalone cards), then updates counts/title once. Under active filters
+  it hands the cards to `_refresh_filtered`.
+- **`_refresh_filtered(col, cids)`**: the targeted update under active
+  filters. Runs the filters for the changed cards alone (the search too:
+  `find_cards(..., among=cids)`, not a search of the deck) and compares the
+  answer with what the page shows (`ChangeTracker.shown`): a card that still
+  matches is replaced, one that no longer matches is removed, each as its
+  unit. A card that now matches, a group that loses some of its cards and a
+  section that loses its last match rebuild that section (`refresh_section`),
+  or the page when it is the root deck's own cards, a deferred page or the
+  last match of all.
 - **`_refresh_modified(col, structural_handled=False)`**: resolves the notes an
   op's mod-time watermark says changed (`consume_modified`) and
   `refresh_note()`s each one — works no matter where the edit came from. Falls
@@ -636,6 +646,11 @@ Anki rejects, which `RenderMixin._filter_pass` handles for every caller) and
 Anki's `OpChanges` only says *that* something did: two per-render snapshots,
 and the cards an op of the tray's own named.
 - `known_cards` (cid → deck id) and `mod_watermark`, set by `snapshot()`.
+- `shown` — under active filters the cards the filters let through, which is
+  what the page shows; `None` without filters (every known card).
+  `snapshot()` sets it from the render's filter pass, `_refresh_filtered`
+  keeps it in step, and `shows(cid)` answers from it. The title's counts and
+  `CardTray.shows_card` read it instead of running the filters again.
 - `name_changed(cids)` — cards the next sweep reports whatever their `mod`
   says, for an op of ours that does not stamp it (see *Refresh Strategy*).
   A full render forgets them, as it shows every card afresh.
@@ -953,8 +968,9 @@ The browser keeps itself in sync without full page reloads wherever possible.
   - a section that gained a card is not rebuilt (`replaceSection` would bring
     every subsection along with its cards mounted): `refresh_section` sends
     the deck's own cards again if they are mounted, and nothing otherwise;
-  - under active filters a changed note renders the page again, as it does
-    for the root deck's own cards on any page.
+  - under active filters a changed card is replaced or removed in place as
+    on any page (`_refresh_filtered`); where that needs a section rebuilt,
+    the page is rendered again.
 
   Table view is the one mode whose ops are answered with a full render: its
   rows are not card frames, and it is built from metadata alone.
@@ -1474,8 +1490,8 @@ apps) are additionally refused by the page's own dragover/drop handlers
   actions, drag-drop moves, and external changes all funnel through the same
   op-driven pipeline (`sync_external_changes` / `_refresh_modified` in
   `tray/refresh.py`), which replaces just the affected element(s), preserving
-  scroll and avoiding full-page flashes; only filtered views, bulk-sized
-  changes, or changes touching the tree root or a rendered group fall back to
+  scroll and avoiding full-page flashes; only membership changes and newly
+  matching cards under filters, bulk-sized changes, or changes touching the tree root or a rendered group fall back to
   a full render. This holds at any deck size, deferred sections included (see
   *Refresh Strategy*). What an op still costs in proportion to the tree is
   the membership diff (one indexed read of the tree's card and deck ids) and,

@@ -34,7 +34,8 @@ class FilterState:
 
 
 def compute_allowed(
-    col, card_ids: Sequence[int], meta, today, filters: FilterState, deck_id: int
+    col, card_ids: Sequence[int], meta, today, filters: FilterState, deck_id: int,
+    few: bool = False,
 ) -> set[int] | None:
     """Card ids from *card_ids* passing the active filters.
 
@@ -44,14 +45,17 @@ def compute_allowed(
     *card_ids*. Sorting is separate (order_cids), applied per section.
 
     *deck_id* is the deck whose subtree holds *card_ids* (0 for the whole
-    collection); the search runs within it. Raises InvalidSearch when Anki
-    rejects the search text.
+    collection); the search runs within it, or with *few* among *card_ids*
+    alone (for the cards an op changed, not for a deck's). Raises
+    InvalidSearch when Anki rejects the search text.
     """
     if not filters.active:
         return None
     cids = list(card_ids)
     if filters.search_text:
-        found = find_cards(col, filters.search_text, deck_id)
+        found = find_cards(
+            col, filters.search_text, deck_id, among=cids if few else None
+        )
         cids = [c for c in cids if c in found]
     if filters.tag_filter:
         cids = filter_cards_by_tag(col, cids, filters.tag_filter)

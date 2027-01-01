@@ -54,6 +54,23 @@ def test_parse_error_carries_ankis_message_as_plain_text(sample_col):
     )
 
 
+def test_find_cards_among_a_few_cards_answers_for_those_alone(sample_col):
+    cids = sample_col._test_cids
+    parent = sample_col.decks.id_for_name("Parent")
+    few = [cids["apple"], cids["cherry"], cids["date"]]
+    # Without the limit the search also finds banana and elderberry.
+    assert search.find_cards(sample_col, "apple or a*e", parent, among=few) == {
+        cids["apple"], cids["cherry"], cids["date"]
+    }
+    assert search.find_cards(sample_col, "apple or banana", parent, among=few) == {
+        cids["apple"]
+    }
+    alpha = sample_col.decks.id_for_name("Parent::Alpha")
+    assert search.find_cards(sample_col, "", alpha, among=few) == {
+        cids["cherry"], cids["date"]
+    }
+
+
 def test_find_cards_rejects_what_check_search_rejects(sample_col):
     with pytest.raises(search.InvalidSearch, match="opening double quote"):
         search.find_cards(sample_col, '"apple', 0)

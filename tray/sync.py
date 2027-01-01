@@ -5,6 +5,9 @@ Anki only says *that* something changed (OpChanges carries no ids):
 
 - ``known_cards``: cid → deck id for everything rendered, diffed against the
   live collection to spot adds / removals / moves between sections.
+- ``shown``: under active filters, the cards the page shows (the ones the
+  filters let through), so that a changed card can be told apart: still
+  shown, no longer shown, or newly matching.
 - ``mod_watermark``: epoch-seconds; cards/notes with ``mod`` at or past it
   changed since the last sweep.
 - the cards an op of the tray's own named as changed (``name_changed``), for
@@ -21,12 +24,15 @@ from ..core.card_data import get_cards_metadata
 class ChangeTracker:
     def __init__(self) -> None:
         self.known_cards: dict[int, int] = {}
+        self.shown: set[int] | None = None  # None: no filter, all of them
         self.mod_watermark: int = int(time.time())
         self._named: set[int] = set()
 
-    def snapshot(self, meta: dict) -> None:
-        """Record what a full render is about to show."""
+    def snapshot(self, meta: dict, allowed: set[int] | None) -> None:
+        """Record what a full render is about to show: the cards of *meta*,
+        or under active filters those of them in *allowed*."""
         self.known_cards = {cid: m["did"] for cid, m in meta.items()}
+        self.shown = None if allowed is None else allowed & meta.keys()
         self.mod_watermark = int(time.time())
         self._named.clear()
 
@@ -34,6 +40,12 @@ class ChangeTracker:
         """Have the next sweep report *cids* as modified, whatever their
         ``mod`` says."""
         self._named.update(int(c) for c in cids)
+
+    def shows(self, cid: int) -> bool:
+        """Whether the page shows *cid*: known, and not filtered out."""
+        return cid in self.known_cards and (
+            self.shown is None or cid in self.shown
+        )
 
     def diff_membership(self, current: dict[int, int]):
         """Diff the live cid→deck map against the snapshot and adopt it.
