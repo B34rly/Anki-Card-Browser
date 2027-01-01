@@ -21,7 +21,7 @@ function _applyDensity(d) {
 }
 function setDensity(d) {
     _applyDensity(d);
-    layoutAllGrids();
+    remeasureAllGrids();
 }
 /* Class only: the page's first layout (50_grid.js) comes after this and
    measures with the density already in place. */

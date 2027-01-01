@@ -546,8 +546,16 @@ one script (see `assets.py` above):
   `_render_page` and empty for Anki-syntax queries. Ctrl/Cmd+F and `/` send
   `focus_search:` so the Qt toolbar focuses the search box.
 - **`50_grid.js`** — variable-width grid layout: measures cards and assigns
-  row/column spans so tall content spans extra columns; re-runs after images load
-  and on resize. Works on one `.card-chunk` at a time.
+  row/column spans so tall content spans extra columns, never more than the
+  grid has. Works on one `.card-chunk` at a time. A unit is measured once: it
+  keeps its spans in its inline style and, in `data-measured-width`, the chunk
+  width they were measured at, and `layoutGrid` measures only the units without
+  a record for the current width. New elements from Python have none; an image
+  load and `unitResized` (a note group showing or hiding its cards) drop one
+  unit's; a density change (`remeasureAllGrids`) and a late web font drop them
+  all; a resize changes the width the records are compared with. Code that
+  resizes a unit in place in any other way has to call `unitResized`. The
+  file's header has the full list.
 - **`55_chunks.js`** — keeps chunks bounded as units come and go between Python
   builds: `placeUnit` inserts a unit and splits a chunk that outgrows twice
   `CHUNK_UNITS`, `dropEmptyChunk` removes one that ran empty. Short chunks are left
@@ -963,9 +971,14 @@ apps) are additionally refused by the page's own dragover/drop handlers
   CSS; the page holds each sheet once (see *Card stylesheets*). With a copy in
   every card, a fill of 20 cards made the page parse and apply 20 sheets.
 - **Chunked layout** — a deck's cards are split into grids of `CHUNK_UNITS`
-  (`tray/builder.py`), so a fill, an image load or a targeted update measures and
-  packs one chunk, whatever the size of the deck. Dense packing cannot reach across
+  (`tray/builder.py`), so a fill, an image load or a targeted update packs one
+  chunk, whatever the size of the deck. Dense packing cannot reach across
   a chunk boundary, which can leave blank space at the bottom of a chunk.
+- **Kept measurements** — measuring is what a layout costs: it forces a reflow
+  of the chunk, and a card trying a wider span forces a second one. Each unit
+  therefore keeps its measurement (`50_grid.js`), and a fill of 20 cards
+  measures those 20, not the 80 already in the chunk. The record lives on the
+  unit's element, so a unit that is moved, detached and re-attached keeps it.
 - **Eager search rendering** — when filters are active and the whole result set
   is ≤ `EAGER_RENDER_LIMIT` (120) cards, sections render full card HTML up
   front: results appear instantly and there is no lazy round-trip to lose.
@@ -1008,8 +1021,8 @@ Anki collection** — no mocked data layer (285 tests total):
    real collection. Covers renders, filters, bridge commands, the inline editor,
    the op-driven refresh pipeline, toasts, and targeted refreshes end-to-end on
    the Python side.
-3. **Live DOM** (`test_dom_lazy_load.py`, `test_dom_chunks.py`, `test_dom_state_sync.py`,
-   `test_dom_card_sheets.py`,
+3. **Live DOM** (`test_dom_lazy_load.py`, `test_dom_chunks.py`, `test_dom_grid.py`,
+   `test_dom_state_sync.py`, `test_dom_card_sheets.py`,
    `test_drag_drop.py`, `test_multiselect.py`, via `webview_harness.py`) — the
    exact page HTML loaded into a real offscreen `QWebEngineView` with `pycmd`
    shimmed. Tests drive real clicks/drags, round-trip bridge traffic through
