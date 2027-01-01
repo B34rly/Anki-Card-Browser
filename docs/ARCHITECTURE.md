@@ -541,10 +541,8 @@ bridge commands; the page update comes from the refresh pipeline.
 our own mutations and external ones — replacing only the affected DOM instead of
 reloading, falling back to a full render whenever a targeted update can't be
 proven correct.
-- **`_replace_unit` / `_targeted_refresh_card`**: surgically replace one rendered
-  unit (IO/note groups rebuild as groups via `PageBuilder.unit_html`); under
-  active filters the whole section is rebuilt instead, since visibility may have
-  changed.
+- **`_replace_unit`**: surgically replace one rendered unit (IO/note groups
+  rebuild as groups via `PageBuilder.unit_html`).
 - **`refresh_note(col, nid, cids)`**: re-renders every on-screen shape a note's
   cards render as (cards can span sections, producing several groups and/or
   standalone cards), then updates counts/title once.

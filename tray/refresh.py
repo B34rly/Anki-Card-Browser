@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 
-from anki.cards import CardId
 from anki.decks import DeckId
 
 from ..core.card_data import (
@@ -62,33 +61,6 @@ class RefreshMixin:
             # The unit vanished mid-refresh; the caller's counts pass keeps
             # the page coherent and the next full render reconciles the rest.
             pass
-
-    def _targeted_refresh_card(self, col, cid: int) -> None:
-        """Re-render a single card / group in place, without a page reload.
-
-        With active filters the card might now be excluded, so the whole
-        section is rebuilt instead (still no full-page reload).
-        """
-        try:
-            deck_id = col.get_card(CardId(cid)).did
-        except Exception:
-            # Card might not exist (edge case); fall back to a full re-render
-            self.refresh_tree()
-            return
-
-        if self._filters.active:
-            if self._tree_root is not None:
-                if deck_id == self._tree_root.deck_id:
-                    # Card is in the root deck's own area — not a section.
-                    self._render_deck_tree(emit_tags=False)
-                else:
-                    self.refresh_section(deck_id)
-                self._update_title(col)
-            return
-
-        self._replace_unit(col, cid)
-        self._refresh_header_counts(col, deck_id)
-        self._update_title(col)
 
     def refresh_note(self, col, nid: int, cids) -> None:
         """Re-render the on-screen card(s) for a single edited note.
