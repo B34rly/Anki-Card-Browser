@@ -459,7 +459,7 @@ body.dragging-card .card-frame:hover {
     overflow: hidden;
 }
 /* Density: a body class swaps the vars; JS re-measures the grid after. */
-:root { --grid-gap: 14px; --grid-min-col: 280px; --card-pad: 14px; }
+:root { --grid-gap: 14px; --grid-min-col: 280px; --card-pad: 14px; --grid-row: 10px; }
 body.density-compact { --grid-gap: 8px; --grid-min-col: 220px; --card-pad: 8px; }
 body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18px; }
 /* A hovered card grows by 3% (.card-frame:hover), which for a card wider
@@ -471,14 +471,14 @@ body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18p
 .card-chunk {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(var(--grid-min-col), 1fr));
-    grid-auto-rows: 10px;
+    grid-auto-rows: var(--grid-row);
     grid-auto-flow: dense;
     gap: var(--grid-gap);
 }
 /* A chunk that interlocks with the one before it (48_interlock.js) starts
    --interlock-rows grid rows above that chunk's end. */
 .card-chunk + .card-chunk {
-    margin-top: calc(var(--grid-gap) - var(--interlock-rows, 0) * (var(--grid-gap) + 10px));
+    margin-top: calc(var(--grid-gap) - var(--interlock-rows, 0) * (var(--grid-gap) + var(--grid-row)));
 }
 /* A unit kept in its cell while its chunk is packed around a new outline. */
 .card-chunk > .interlock-pinned {
