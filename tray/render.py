@@ -4,8 +4,8 @@ RenderMixin is one half of CardTray's implementation (the other is
 refresh.RefreshMixin). It builds and pushes page content: full renders,
 single-section rebuilds, header counts, the widget title, and lazy-load
 fills. State it relies on (owned by CardTray, documented in tray.py):
-_web, _builder, _filters, _tracker, _collapsed_decks, _tree_root, _tree_name,
-_scroll_anchor, _eager, _edit_mode, _open_detail.
+_web, _builder, _sheets, _filters, _tracker, _collapsed_decks, _tree_root,
+_tree_name, _scroll_anchor, _eager, _edit_mode, _open_detail.
 """
 from __future__ import annotations
 
@@ -29,9 +29,9 @@ from ..rendering import (
     build_empty_deck_state,
     build_empty_state,
     build_selection_bar,
+    card_answer_html,
     icon,
     render_normal_card,
-    sanitize_card_html,
 )
 from . import builder as builder_mod
 from .assets import tray_css, tray_js
@@ -199,6 +199,9 @@ class RenderMixin:
             term = ""
         self._web.stdHtml(
             f"<style>{color_vars}\n{tray_css()}</style>"
+            # After the tray's own sheet, as the per-card copies were: a
+            # notetype's rule still wins a tie with one of the tray's.
+            f"{self._sheets.for_new_page()}"
             f"{body_html}"
             f'<div id="overlay" onclick="closeOverlay()">'
             f'  <div id="overlay-card" onclick="event.stopPropagation()">'
@@ -252,7 +255,7 @@ class RenderMixin:
                 # can't remove it cleanly, so re-render the tree.
                 self._render_deck_tree(emit_tags=False)
                 return
-            self._web.eval(f"replaceSection({deck_id}, {json.dumps(html)})")
+            self._eval_card_html(f"replaceSection({deck_id}, {json.dumps(html)})")
 
         # Update ancestor header counts (the rebuilt section's own header is
         # already fresh — build_section embeds current counts).
@@ -415,6 +418,14 @@ class RenderMixin:
 
     # ── Lazy-load / preview serving ──
 
+    def _eval_card_html(self, js: str) -> None:
+        """Run *js*, which puts card content on the page, once the page holds
+        the notetype stylesheets that content was built to use."""
+        sheets_js = self._sheets.update_js()
+        if sheets_js:
+            self._web.eval(sheets_js)
+        self._web.eval(js)
+
     def _on_mount_section(self, col, payload: str) -> None:
         """Serve a deferred section body (the deck's own cards) on approach.
 
@@ -460,16 +471,18 @@ class RenderMixin:
                 # would make the JS rescue sweep re-request it forever.
                 self._web.eval(f"removeCard({int(cid_s)})")
         if results:
-            self._web.eval(f"fillCards({json.dumps(results)})")
+            self._eval_card_html(f"fillCards({json.dumps(results)})")
 
     def _on_lazy_load_note_cards(self, col, payload: str) -> None:
         """Render the individual cards inside an expanded note group."""
         cids = [int(c.strip()) for c in payload.split(",") if c.strip()]
         if not cids:
             return
-        combined = "\n".join(render_normal_card(col, cid) for cid in cids)
+        combined = "\n".join(
+            render_normal_card(col, cid, self._sheets.needed) for cid in cids
+        )
         # The note-group body is keyed by its lead (first) cid.
-        self._web.eval(f"fillNoteCards({cids[0]}, {json.dumps(combined)})")
+        self._eval_card_html(f"fillNoteCards({cids[0]}, {json.dumps(combined)})")
 
     def _on_preview_card(self, col, payload: str) -> None:
         """Render a single card's answer for the overlay's preview area."""
@@ -477,8 +490,8 @@ class RenderMixin:
             card = col.get_card(CardId(int(payload.strip())))
         except Exception:
             return  # the card vanished between render and preview request
-        answer = sanitize_card_html(card.answer())
-        self._web.eval(f"fillCardPreview({json.dumps(answer)})")
+        answer = card_answer_html(card, self._sheets.needed)
+        self._eval_card_html(f"fillCardPreview({json.dumps(answer)})")
 
     def scroll_to_deck(self, deck_id: int) -> None:
         """Scroll the webview to a specific deck section."""

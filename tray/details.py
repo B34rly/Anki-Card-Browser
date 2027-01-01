@@ -2,7 +2,8 @@
 
 Pure builders: they read the collection and return HTML strings; CardTray
 decides when to push them into the overlay (see tray.py's detail
-orchestration).
+orchestration). A builder that shows card content takes *sheets* and adds the
+notetype stylesheet that content needs (see page_sheets.py).
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from ..core.card_data import (
     get_note_fields,
 )
 from ..rendering import (
+    CardSheets,
     build_detail_actions,
     build_detail_html,
     build_editable_fields,
@@ -28,7 +30,8 @@ from ..rendering import (
     build_note_fields_table,
     build_qa_content,
     build_revlog_table,
-    sanitize_card_html,
+    card_answer_html,
+    card_question_html,
 )
 from ..core.card_state import (
     card_countdown_from_meta,
@@ -79,7 +82,7 @@ def _group_stats(note, summary: dict) -> list[tuple[str, str]]:
     ]
 
 
-def build_card_detail(col, cid: int) -> str:
+def build_card_detail(col, cid: int, sheets: CardSheets) -> str:
     """Detail-overlay HTML for a single (non-grouped) card."""
     card = col.get_card(CardId(cid))
     note = card.note()
@@ -112,7 +115,7 @@ def build_card_detail(col, cid: int) -> str:
         state=state, countdown=countdown, flag=card.user_flag(),
         stats=stats, tags=note.tags,
         content_html=build_qa_content(
-            sanitize_card_html(card.question()), sanitize_card_html(card.answer()),
+            card_question_html(card, sheets), card_answer_html(card, sheets),
             fields_html=build_editable_fields(
                 nid=note.id, unit_id=cid,
                 fields=get_note_fields(col, note.id),
@@ -135,7 +138,7 @@ def _revlog_rows(col, cid: int, limit: int = 8) -> list[tuple]:
         return []
 
 
-def build_io_detail(col, group_cids: list[int]) -> str:
+def build_io_detail(col, group_cids: list[int], sheets: CardSheets) -> str:
     """Detail-overlay HTML for an Image Occlusion group."""
     cards = [col.get_card(CardId(c)) for c in group_cids]
     lead = cards[0]
@@ -146,7 +149,7 @@ def build_io_detail(col, group_cids: list[int]) -> str:
     if img_src and masks:
         content = build_io_container(img_src, masks, io_suspended_ordinals(cards))
     else:
-        content = sanitize_card_html(lead.answer())
+        content = card_answer_html(lead, sheets)
 
     nt = col.models.get(note.mid)
     cids_str = ",".join(str(c) for c in group_cids)

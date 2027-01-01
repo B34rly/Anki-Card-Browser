@@ -17,6 +17,7 @@ actions.py; external-change snapshots in sync.py.
 State contract (owned here, used by both mixins):
     _web              TrayWebView
     _builder          PageBuilder (display mode + per-render group maps)
+    _sheets           PageSheets (notetype stylesheets the page holds)
     _filters          FilterState (from the viewer toolbar)
     _tracker          ChangeTracker (membership snapshot + mod watermark)
     _collapsed_decks  persisted collapsed deck ids
@@ -49,6 +50,7 @@ from .card_commands import CardCommandsMixin
 from .deck_commands import DeckCommandsMixin
 from .detail_overlay import DetailOverlayMixin
 from .filters import FilterState
+from .page_sheets import PageSheets
 from .render import RenderMixin
 from .refresh import RefreshMixin
 from .sync import ChangeTracker
@@ -101,7 +103,8 @@ class CardTray(
     ):
         super().__init__(parent)
 
-        self._builder = PageBuilder(display_mode)
+        self._sheets = PageSheets()
+        self._builder = PageBuilder(display_mode, self._sheets.needed)
         # Where the Edit affordances go: Anki's Browser, or the inline field
         # editor in the detail overlay (config `edit_target`).
         self._edit_target = edit_target
