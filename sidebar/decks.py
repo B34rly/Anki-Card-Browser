@@ -57,7 +57,6 @@ class DeckSection:
         self._root.setIcon(0, row_icon(_DECK_ICON))
         self._root.setFlags(self._root.flags() & ~Qt.ItemFlag.ItemIsSelectable)
         not_draggable(self._root)
-        self._root.setExpanded(True)
 
     def populate(self, root_node, parent_path: str = "") -> None:
         """Build the rows from an Anki DeckTreeNode (the selected top-level deck).

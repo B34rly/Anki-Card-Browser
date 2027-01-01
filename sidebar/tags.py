@@ -3,8 +3,8 @@
 A collection can hold tens of thousands of tags, so nothing is read until the
 section is opened, and a tag's children become rows only when that tag is
 expanded. The rows are rebuilt from the collection on refresh(); which tags
-were open is remembered for the life of the widget so a rebuild does not fold
-the tree under the user. A tag row's context menu renames or deletes the tag,
+were open is remembered in the collection's config, so neither a rebuild nor
+a restart folds the tree under the user. A tag row's context menu renames or deletes the tag,
 and dropping a tag row on another moves it there (tag_ops.py runs the ops).
 While the sidebar filter is on, the rows are built by tag_filter.py instead.
 """
@@ -14,6 +14,7 @@ from aqt import mw
 from aqt.qt import QMenu, QTreeWidget, QTreeWidgetItem, QWidget, Qt
 
 from ..core.name_filter import name_matches
+from ..core.remembered_names import RememberedNames
 from ..core.tag_tree import (
     SEPARATOR,
     TagNode,
@@ -37,6 +38,12 @@ _UNTAGGED = "untagged"
 _TAG_ICON = RowIcon("tag-outline")
 _UNTAGGED_ICON = RowIcon("tag-off-outline")
 
+# Collection-config key for the full names of the tags left open, and how
+# many are kept: the latest. A name is dropped when the level it was on is
+# built without it; one under a tag that is never opened again would stay.
+_OPEN_TAGS_KEY = "cardBrowser_sidebar_open_tags"
+_OPEN_TAGS_REMEMBERED = 500
+
 _SHOW_INDICATOR = QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator
 
 
@@ -53,7 +60,9 @@ class TagSection:
         # The arrow is shown before the tags are read: opening it reads them.
         self._root.setChildIndicatorPolicy(_SHOW_INDICATOR)
         self._loaded = False
-        self._expanded: set[str] = set()
+        self._expanded = RememberedNames(
+            lambda: mw.col, _OPEN_TAGS_KEY, limit=_OPEN_TAGS_REMEMBERED
+        )
         # The sidebar filter, while it is on. What the user opens and closes
         # in that view is not remembered, nor is what the filter opens.
         self._needle = ""
@@ -215,10 +224,18 @@ class TagSection:
                 row.setChildIndicatorPolicy(_SHOW_INDICATOR)
             rows.append(row)
         parent.addChildren(rows)
+        openable = {node.full_name for node in nodes if node.has_children}
         for row, node in zip(rows, nodes):
-            if node.has_children and node.full_name in self._expanded:
+            if node.full_name in openable and node.full_name in self._expanded:
                 self._fill(row, node)
                 row.setExpanded(True)
+        # Remembered as open on this level, but no longer a tag with tags
+        # below it: renamed, deleted or emptied since.
+        level = nodes[0].full_name.rpartition(SEPARATOR)[0] if nodes else None
+        self._expanded.discard(*(
+            name for name in self._expanded
+            if name.rpartition(SEPARATOR)[0] == level and name not in openable
+        ))
 
 
 def _tag_row(node: TagNode) -> QTreeWidgetItem:

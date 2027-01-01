@@ -48,7 +48,10 @@ def build_deck_panel(widget) -> QWidget:
     search_row.setContentsMargins(0, 0, 0, 0)
     search_row.setSpacing(4)
     widget._search = QLineEdit()
-    widget._search.setPlaceholderText("Filter the sidebar…")
+    # The box is narrow at the panel's default width: the placeholder is
+    # kept short, and the tooltip and accessible name say the rest.
+    widget._search.setPlaceholderText("Filter…")
+    widget._search.setAccessibleName("Filter the sidebar")
     widget._search.setToolTip(
         "Shows only the sidebar rows whose name contains this text: decks, "
         "tags, flags, note types, saved searches. To search card content, "
