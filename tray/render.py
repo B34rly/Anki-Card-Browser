@@ -199,7 +199,7 @@ class RenderMixin:
             f"<style>{color_vars}\n{tray_css()}</style>"
             # After the tray's own sheet, as the per-card copies were: a
             # notetype's rule still wins a tie with one of the tray's.
-            f"{self._sheets.for_new_page()}"
+            f'<div id="card-sheets" hidden></div>'
             f"{body_html}"
             f'<div id="overlay" onclick="closeOverlay()">'
             f'  <div id="overlay-card" onclick="event.stopPropagation()">'
@@ -213,7 +213,8 @@ class RenderMixin:
             f"<script>var _initialEditMode = {mode_js};"
             f" var _searchTerm = {json.dumps(term)};"
             f" var _initialDensity = {json.dumps(self._density)};"
-            f" var _chunkUnits = {builder_mod.CHUNK_UNITS};</script>"
+            f" var _chunkUnits = {builder_mod.CHUNK_UNITS};"
+            f" var _cardSheets = {self._sheets.for_new_page()};</script>"
             f"<script>{tray_js()}</script>",
             context=self,
         )
