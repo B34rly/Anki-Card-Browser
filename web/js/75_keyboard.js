@@ -269,14 +269,18 @@ function _kbUnits() {
     });
 }
 
-function _kbSetFocus(el) {
+/* The ring on *el*, or on nothing; the page stays where it is. */
+function _kbMark(el) {
     document.querySelectorAll('.kb-focus').forEach(function(f) {
         f.classList.remove('kb-focus');
     });
-    if (!el) { _kbFocusId = null; return; }
-    _kbFocusId = _unitDetailId(el);
-    el.classList.add('kb-focus');
-    el.scrollIntoView({block: 'nearest'});
+    _kbFocusId = el ? _unitDetailId(el) : null;
+    if (el) el.classList.add('kb-focus');
+}
+/* The ring moved to *el* by the keyboard, which can be off screen. */
+function _kbSetFocus(el) {
+    _kbMark(el);
+    if (el) el.scrollIntoView({block: 'nearest'});
 }
 
 /* ── Reveal: one unit brought into view with the ring on it (Python, when
@@ -327,7 +331,9 @@ function _revealMounted(deckId) {
 
 /* Mouse gestures keep the ring in step so keyboard actions always target
    the unit the user last touched: called from expandCard/expandNoteGroup,
-   toggleSelect and toggleMenu. Inner cards of a note group aren't units. */
+   toggleSelect and toggleMenu. Inner cards of a note group aren't units.
+   The unit is under the pointer, so the page must not move: a unit partly
+   off screen would be scrolled away from the click. */
 function _kbFollowGesture(el) {
     var unit = el && el.closest
         ? el.closest(_unitSelector) : null;
@@ -336,7 +342,7 @@ function _kbFollowGesture(el) {
            enclosing group instead. */
         unit = unit.closest('.note-group[data-group-lead]');
     }
-    if (unit) _kbSetFocus(unit);
+    if (unit) _kbMark(unit);
 }
 
 /* After a targeted DOM rebuild the focused element is a fresh node — re-mark
