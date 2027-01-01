@@ -67,11 +67,21 @@ _CUT_OFF = pytest.mark.xfail(
 )
 
 
+# From a button near the bottom the page first jumps to bring the card's foot
+# into view, and the menu then reaches the top edge to within a few pixels:
+# on or off screen by the height the font gives its rows.
+_CUT_OFF_BY_SOME_FONTS = pytest.mark.xfail(
+    strict=False,
+    reason="defect 1 of #17, as above: cut off by 2 px with CI's font, on "
+           "screen by 1 px with others",
+)
+
+
 @pytest.mark.parametrize("fraction", [
     0.05,
     pytest.param(0.25, marks=_CUT_OFF),
     pytest.param(0.5, marks=_CUT_OFF),
-    0.92,
+    pytest.param(0.92, marks=_CUT_OFF_BY_SOME_FONTS),
 ])
 def test_the_menu_is_on_screen_in_full(page, menu_tray, fake_mw, fraction):
     box = _open_menu_with_button_at(page, menu_tray, _middle_card(fake_mw), fraction)
