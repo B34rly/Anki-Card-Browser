@@ -46,7 +46,12 @@ def _toast(parent, msg: str) -> None:
 
 def _start_op(parent, op, msg: str | None = None) -> None:
     """Run *op* through CollectionOp (undo + op hook), toasting on success."""
-    collection_op = CollectionOp(parent, op)
+    _run_op(parent, CollectionOp(parent, op), msg)
+
+
+def _run_op(parent, collection_op, msg: str | None = None) -> None:
+    """Run a CollectionOp as the tray's own, toasting *msg* on success (in
+    place of whatever feedback the op came with)."""
     if msg:
         collection_op.success(lambda _res: _toast(parent, msg))
     collection_op.run_in_background(initiator=parent)
@@ -93,15 +98,18 @@ def apply_scheduling_action(parent, col, action: str, cids) -> bool:
             f"Reset {label} to new",
         )
     elif action == "set_due":
-        # Anki's own dialog: validates the spec, remembers the last input,
-        # and runs its own CollectionOp.
+        # Anki's own dialog: remembers the last input and builds the op,
+        # which is the caller's to run (None = cancelled).
         from anki.config import Config
         from aqt.operations.scheduling import set_due_date_dialog
 
-        set_due_date_dialog(
+        op = set_due_date_dialog(
             parent=parent, card_ids=cids,
             config_key=Config.String.SET_DUE_BROWSER,
         )
+        if op is None:
+            return False
+        _run_op(parent, op, f"Set due date of {label}")
     elif action == "grade_now":
         rating = _get_grade_now_rating(parent)
         if rating is None:
