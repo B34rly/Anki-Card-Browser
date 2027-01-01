@@ -130,7 +130,6 @@ def build_search_row(widget) -> QWidget:
         "Ctrl+F or / focuses this box from anywhere."
     )
     widget._card_search.setClearButtonEnabled(True)
-    widget._card_search.setMaximumWidth(240)
     # Recent committed queries feed an inline completer (and the ☆ menu).
     widget._history_model = QStringListModel()
     completer = QCompleter(widget._history_model, widget._card_search)
@@ -147,7 +146,8 @@ def build_search_row(widget) -> QWidget:
     widget._search_timer.setInterval(300)
     widget._search_timer.timeout.connect(widget._apply_filters)
     widget._card_search.textChanged.connect(lambda: widget._search_timer.start())
-    row1_layout.addWidget(widget._card_search)
+    # The box takes the row's spare width, so the chips end at the right edge.
+    row1_layout.addWidget(widget._card_search, 1)
     row1_layout.addWidget(widget._saved_search_btn)
 
     # Live match count ("17 matches") — visible only while filtering.
@@ -193,7 +193,6 @@ def build_search_row(widget) -> QWidget:
         row1_layout.addWidget(btn)
         widget._chip_buttons[key] = btn
 
-    row1_layout.addStretch(1)
     return row1
 
 
