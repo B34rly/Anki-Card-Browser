@@ -34,6 +34,8 @@ class CardCommandsMixin:
             actions.open_change_notetype(self, col, cids)
         elif action == "create_copy":
             actions.open_create_copy(col, cids)
+        elif action == "export_notes":
+            actions.open_export_notes(self, col, cids)
         else:
             actions.apply_scheduling_action(self, col, action, cids)
 
@@ -65,6 +67,11 @@ class CardCommandsMixin:
             # The dialog is async — we can't know whether it will be
             # confirmed, so the selection stays put either way.
             actions.open_change_notetype(self, col, card_ids)
+            started = False
+        elif action == "export_notes":
+            # Nothing changes, and the user may want to go on with the
+            # selection once the file is written.
+            actions.open_export_notes(self, col, card_ids)
             started = False
         else:
             started = actions.apply_scheduling_action(self, col, action, card_ids)

@@ -59,7 +59,8 @@ other add-ons show up automatically without a full reload.
   reschedule, set due date, grade now (answer without the reviewer),
   reposition, review now, add/remove tag, toggle
   mark, change deck, change notetype, create a copy of the note (in Anki's Add
-  dialog), and delete — from a per-card menu or the inspector.
+  dialog), export the notes (in Anki's Export dialog), and delete — from a
+  per-card menu or the inspector.
   Every action shows a toast and is undoable with Ctrl+Z.
 - **Multiselect & bulk actions** — Ctrl/Cmd-click, Shift-click for ranges,
   Ctrl+A for everything in view, Ctrl+Alt+S to invert, or "Select notes" to add
@@ -73,15 +74,16 @@ other add-ons show up automatically without a full reload.
 - **Undo / Redo** buttons that show what they'll undo ("Undo Suspend"), plus
   the usual Ctrl+Z / Ctrl+Shift+Z.
 - **Deck actions** — review due, force-review all (confirmed), add cards,
-  add/rename/delete subdecks, and a quick "+ Add card" slot at the end of each
+  add/rename/delete subdecks, export a deck (in Anki's Export dialog), and a quick "+ Add card" slot at the end of each
   deck.
 
 **Made to be fast**
 
 - **Keyboard-first** — arrows move a focus ring, Enter opens the inspector,
   Space selects, and single keys act (`s` suspend, `b` bury, `1–7` flag, `e`
-  edit, `Del` delete; `Ctrl+K` toggles the mark, `Ctrl+Shift+G` grades and
-  `Ctrl+Alt+E` copies the note, as in Anki's browser). `Ctrl+F` or `/` jumps to search. Press `?` (or the
+  edit, `Del` delete; `Ctrl+K` toggles the mark, `Ctrl+Shift+G` grades,
+  `Ctrl+Alt+E` copies the note and `Ctrl+Shift+E` exports the selected notes,
+  as in Anki's browser). `Ctrl+F` or `/` jumps to search. Press `?` (or the
   toolbar button) for the full cheat-sheet.
 - **Image Occlusion** — IO notes render as one card with every mask overlaid on
   the image; suspended occlusions are greyed.

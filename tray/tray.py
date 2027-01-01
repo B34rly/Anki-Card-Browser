@@ -381,6 +381,7 @@ class CardTray(
         "add_sibling_subdeck": DeckCommandsMixin._on_add_sibling_subdeck,
         "rename_deck": DeckCommandsMixin._on_rename_deck,
         "delete_deck": DeckCommandsMixin._on_delete_deck,
+        "export_deck": DeckCommandsMixin._on_export_deck,
         "move_cards": CardCommandsMixin._on_move_cards,
         "delete_card": CardCommandsMixin._on_delete_card,
         "bulk": CardCommandsMixin._on_bulk_action,

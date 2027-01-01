@@ -259,6 +259,7 @@ def build_card_menu(
         f'<button onclick="cardAction(event,\'change_deck\',\'{cids_str}\')">Change deck…</button>'
         f'<button onclick="cardAction(event,\'change_notetype\',\'{cids_str}\')">Change notetype…</button>'
         f'<button onclick="cardAction(event,\'create_copy\',\'{cids_str}\')">Create copy…{key_hint("Ctrl+Alt+E")}</button>'
+        f'<button onclick="cardAction(event,\'export_notes\',\'{cids_str}\')">Export notes…{key_hint("Ctrl+Shift+E")}</button>'
         f'<hr class="card-menu-sep">'
         f'<button class="card-menu-danger edit-only" onclick="deleteCard(event,\'{cids_str}\')">{delete_label}{key_hint("Del")}</button>'
     )

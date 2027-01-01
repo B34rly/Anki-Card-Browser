@@ -42,7 +42,7 @@ card-browser/
 │   └── __init__.py            Re-exports the public builder surface (`from ..rendering import …`)
 ├── decks/                  The deck side of the browser
 │   ├── data.py                Pure data helpers over col.decks — deck tree queries
-│   └── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards), shared by sidebar + tray
+│   └── ops.py                 Prompt-driven deck mutations (add/rename/delete/add-cards) and deck export, shared by sidebar + tray
 ├── sidebar/                The sidebar: one tree of sections
 │   ├── tree.py                SidebarTree widget (QTreeWidget) — places the sections, routes clicks, menus and card drops
 │   ├── decks.py               DeckSection — the Decks section: deck rows, collapse state, name filter, context menu
@@ -228,7 +228,8 @@ shown in a card's corner, and its `STATE_ICONS`.
 tray's header "+" menus, so the dialogs and validation exist once:
 `open_add_cards` (via Anki's dialog manager), `prompt_new_subdeck`,
 `prompt_rename_deck`, `confirm_delete_deck`. Each returns True when the
-collection changed so the caller can refresh.
+collection changed so the caller can refresh. `open_export_deck` opens Anki's
+Export dialog with the deck chosen (`mw.onExport`); it changes nothing.
 
 ### `sidebar/` — the sidebar tree
 
@@ -351,7 +352,7 @@ latter confirms, then resets the subtree to due today as a `CollectionOp`);
 `add_card` opens Add Cards for the deck; `add_subdeck`,
 `add_sibling_subdeck`, `rename_deck` and `delete_deck` delegate to
 `decks/ops.py` and emit `subdeck_created` so the viewer rebuilds the sidebar
-and the tray.
+and the tray; `export_deck` opens Anki's Export dialog for the deck.
 
 **`card_commands.py`** — **`CardCommandsMixin`**: starts the op for card-level
 bridge commands; the page update comes from the refresh pipeline.
@@ -476,6 +477,8 @@ drag-drop; nothing here touches the webview.
   removes it when every one of them has it already.
 - `open_create_copy` — hands the note behind a card to Anki's Add dialog
   (`set_note`), for the deck the card is in.
+- `open_export_notes` — opens Anki's Export dialog for the notes behind the
+  cards ("Selected Notes").
 - `prompt_change_deck`, `resolve_normal_deck` (refuses filtered/dyn decks as move
   targets), `move_cards`, `confirm_delete`.
 
@@ -877,6 +880,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `add_subdeck` / `add_sibling_subdeck` | deck_id | Prompts for a name, creates the subdeck |
 | `rename_deck` | deck_id | Prompts for a new name, renames the deck and its subdecks |
 | `delete_deck` | deck_id | Deletes an empty deck (after confirmation) |
+| `export_deck` | deck_id | Opens Anki's Export dialog with the deck chosen |
 | `suspend` / `unsuspend` / `review_now` / `bury` / `unbury` / `forget` | cids | Scheduling/state action on the card(s) + targeted refresh |
 | `flag_0` … `flag_7` | cids | Set the flag on the card(s) (`flag_0` clears) + targeted refresh |
 | `set_due` / `reposition` | cids | Prompt, then set due date / reposition new card(s) |
@@ -886,6 +890,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `change_deck` | cids | Prompt for a deck and move the card(s); re-renders the tree |
 | `change_notetype` | cids | Opens Anki's Change Notetype dialog for the card(s)' notes |
 | `create_copy` | cids | Opens Anki's Add dialog filled in from the first card's note (fields, tags, notetype) for that card's deck; nothing is added until its Add |
+| `export_notes` | cids | Opens Anki's Export dialog for the notes behind the card(s); from the keyboard it arrives as a `bulk` action and leaves the selection in place |
 | `delete_card` | cids | Deletes card(s)/note (after confirmation) and removes from the DOM |
 
 ## Filtering, Sorting & Search
