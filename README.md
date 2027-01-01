@@ -25,9 +25,9 @@ other add-ons show up automatically without a full reload.
 
 **Find what you need**
 
-- **Content search** — plain text does a case-insensitive search of card
-  content; a query using a known keyword (`tag:leech`, `is:due`, `flag:1`,
-  `prop:ivl>=10`, `added:7`, …) runs through Anki's own search syntax. Matches
+- **Search** — the search box takes Anki's full search syntax (`dog cat`,
+  `"a phrase"`, `front:dog`, `tag:leech`, `is:due`, `prop:ivl>=10`, `re:`, `-`,
+  `or`, …), run by Anki's own engine within the deck on show. Plain-text terms
   are highlighted in the cards, with a live "N matches" count.
 - **"All decks" scope** — browse and search your entire collection at once, or
   drill into a single top-level deck. Huge collections stay responsive: section

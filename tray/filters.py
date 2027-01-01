@@ -4,23 +4,20 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from ..core.card_data import (
-    filter_cards_by_tag,
-    search_cards_by_content,
-    search_cards_with_anki_query,
-)
+from ..core.card_data import filter_cards_by_tag
 from ..core.card_state import (
     filter_cards_by_criteria,
     filter_cards_by_states,
     sort_cards,
 )
+from ..core.search import find_cards
 
 
 @dataclass
 class FilterState:
     """The toolbar's filter/sort settings (set via CardTray.set_filters)."""
 
-    search_text: str = ""
+    search_text: str = ""  # Anki search syntax
     active_chips: set[str] = field(default_factory=set)
     tag_filter: str = ""
     sort_key: str = "deck"
@@ -37,7 +34,7 @@ class FilterState:
 
 
 def compute_allowed(
-    col, card_ids: Sequence[int], meta, today, filters: FilterState
+    col, card_ids: Sequence[int], meta, today, filters: FilterState, deck_id: int
 ) -> set[int] | None:
     """Card ids from *card_ids* passing the active filters.
 
@@ -45,19 +42,17 @@ def compute_allowed(
     full render computes this once for the whole subtree and each section
     just intersects its own ids — no per-section SQL. *meta* must cover
     *card_ids*. Sorting is separate (order_cids), applied per section.
+
+    *deck_id* is the deck whose subtree holds *card_ids* (0 for the whole
+    collection); the search runs within it. Raises InvalidSearch when Anki
+    rejects the search text.
     """
     if not filters.active:
         return None
     cids = list(card_ids)
     if filters.search_text:
-        # Known-keyword colon queries run through Anki's own search syntax
-        # (tag:/is:/flag:/prop:/…) scoped to the subtree; anything else is a
-        # plain substring match over the note fields.
-        anki_hits = search_cards_with_anki_query(col, cids, filters.search_text)
-        if anki_hits is not None:
-            cids = anki_hits
-        else:
-            cids = search_cards_by_content(col, cids, filters.search_text)
+        found = find_cards(col, filters.search_text, deck_id)
+        cids = [c for c in cids if c in found]
     if filters.tag_filter:
         cids = filter_cards_by_tag(col, cids, filters.tag_filter)
     allowed = set(cids)

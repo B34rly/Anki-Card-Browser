@@ -92,6 +92,9 @@ QLabel#matchCount {
     color: palette(highlight);
     padding: 0 4px;
 }
+QLabel#matchCount[error="true"] {
+    color: #d9534f;
+}
 QFrame#filterPanel {
     background: palette(base);
     border: 1px solid palette(mid);

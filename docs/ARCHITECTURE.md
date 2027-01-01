@@ -23,7 +23,8 @@ both wrapping the same `CardBrowserWidget`:
 card-browser/
 ├── __init__.py             Entry point — adds the "Cards" toolbar button; clears caches on collection load
 ├── core/                   Collection data + domain logic — no Qt, no HTML
-│   ├── card_data.py          Bulk SQL, content/tag/search queries, IO notetype detection, IO HTML parsing
+│   ├── card_data.py          Bulk SQL, tag queries, IO notetype detection, IO HTML parsing
+│   ├── search.py             Card search through Anki's engine — deck scope, Anki's error messages, terms to highlight
 │   ├── card_state.py         Card state classification — new/learn/review, countdown, filter/sort
 │   ├── note_grouping.py      Note-level grouping + state summaries for notes display mode
 │   └── tag_tree.py           The collection's tags as a tree split one level at a time + the search a tag stands for
@@ -115,8 +116,7 @@ unit-test directly.
 - `get_sibling_cards(col, card_ids)` — every card of those cards' notes.
 - `get_note_cards(col, note_ids)` — nid → [cids] (one chunked query, not one call
   per note); used to resolve which rendered units a note-level edit touched.
-- `search_cards_by_content` / `search_cards_with_anki_query` / `filter_cards_by_tag`
-  / `get_tags_for_cards` / `get_flags_for_cards` — chunked queries (shared
+- `filter_cards_by_tag` / `get_tags_for_cards` / `get_flags_for_cards` — chunked queries (shared
   `_query_in_chunks` helper).
 - `get_tags_for_decks(col, deck_ids)` — the tags of a whole deck tree, read by
   deck id (one pass over its notes); `get_tags_for_cards` is for a selection.
@@ -445,8 +445,10 @@ drag-drop; nothing here touches the webview.
   targets), `move_cards`, `confirm_delete`.
 
 **`filters.py`** — `FilterState` dataclass (`.active` when any filter is set) and
-the per-render filter pass: `compute_allowed` (content search → tag → state →
-criteria, once over the whole subtree) and `order_cids` (per-section sort).
+the per-render filter pass: `compute_allowed` (search → tag → state →
+criteria, once over the whole subtree; it raises `InvalidSearch` for a search
+Anki rejects, which `RenderMixin._filter_pass` handles for every caller) and
+`order_cids` (per-section sort).
 
 **`sync.py`** — **`ChangeTracker`**: the two per-render snapshots that answer
 "what exactly changed" when Anki's `OpChanges` only says *that* something did.
@@ -507,11 +509,13 @@ from the lists the tray emits. The tag combo is an `OnDemandComboBox`
 `_load_tag_rows` fetches `tray.deck_tags()` when the combo is next opened or
 focused.
 
-**Filter toolbar (Row 1):** content search (`QLineEdit`, 300 ms debounce,
-history-fed `QCompleter`; Ctrl+F — a `QShortcut` here plus the `focus_search`
+**Filter toolbar (Row 1):** card search (`QLineEdit`, Anki search syntax, 300 ms
+debounce, history-fed `QCompleter`; Ctrl+F — a `QShortcut` here plus the `focus_search`
 bridge for when the webview has focus — puts the cursor in it), a
 saved-searches button (☆, `viewer/searches.py`), a live "N matches" label
-(`match_count_updated` signal, visible only while filtering), and state filter
+(`match_count_updated` signal, visible only while filtering; it reads
+"Invalid search" with Anki's message as its tooltip while the box holds a
+query Anki rejects, see *Filtering, Sorting & Search*), and state filter
 chips (`New` | `Learning` | `Due` | `Upcoming` | `Suspended` | `Buried`). A
 direct filter change (chip click, sort change, "Clear all filters") stops a
 pending debounce timer first, so a search-then-click can't render the page
@@ -540,13 +544,13 @@ hence ×10); `update_filter_chips` (rebuilds the removable-chip row from the
 active tag filter + criteria — each chip's click silently resets just its own
 control, then re-applies filters once).
 
-**`searches.py`** — Saved searches: named content-search queries persisted as a
+**`searches.py`** — Saved searches: named search queries persisted as a
 `{name: query}` dict in the collection config (`cardBrowser_saved_searches`,
 syncs with the profile). `open_saved_search_menu` builds the ☆ button's menu
 (apply / Recent section / "Save current search…" / Remove submenu);
 `load_saved_searches` returns them name-sorted. Search history
 (`cardBrowser_search_history`, most-recent-first, deduped, max 12) is recorded
-by `push_history` when a query is committed (Enter / focus-out) and feeds both
+by `push_history` when a valid query is committed (Enter / focus-out) and feeds both
 the menu's Recent section and the search box's completer.
 
 **`hosts.py`**
@@ -606,11 +610,12 @@ one script (see `assets.py` above):
   rebuilds the notetype's CSS so that it applies inside that notetype's card
   sides only. Runs once at load for the sheets baked into the page
   (`_cardSheets`), ahead of the first grid layout.
-- **`45_search.js`** — search UX: `highlightMatches` wraps the active substring
-  search term in `<mark class="search-hit">` inside `.card-content` (text-node
-  splitting only, so card markup is never re-parsed; re-run by lazy fills and
-  targeted replaces). The term arrives as `_searchTerm`, baked into the page by
-  `_render_page` and empty for Anki-syntax queries. Ctrl/Cmd+F and `/` send
+- **`45_search.js`** — search UX: `highlightMatches` wraps the search's
+  plain-text terms in `<mark class="search-hit">` inside `.card-content`
+  (text-node splitting only, so card markup is never re-parsed; re-run by lazy
+  fills and targeted replaces). The terms arrive as `_searchPatterns`, regex
+  sources baked into the page by `_render_page`, none for a search without
+  plain-text terms. Ctrl/Cmd+F and `/` send
   `focus_search:` so the Qt toolbar focuses the search box.
 - **`50_grid.js`** — variable-width grid layout: measures cards and assigns
   row/column spans so tall content spans extra columns, never more than the
@@ -849,20 +854,62 @@ when any filter is active, and the tray also emits
 right next to the search box. A filter set that matches nothing renders an
 in-page empty state (`rendering.build_empty_state`) whose "Clear all filters"
 button routes back to the toolbar via the `clear_filters` bridge command.
-Substring-search matches are highlighted in the rendered cards
-(`web/js/45_search.js`, term baked into the page as `_searchTerm`).
+The search's plain-text terms are highlighted in the rendered cards
+(`web/js/45_search.js`, patterns baked into the page as `_searchPatterns`).
 
-The content search understands two query forms: plain text is a
-case-insensitive substring match over the note fields (HTML-stripped), while a
-query using a known search keyword directly before a `:` (`tag:leech`,
-`is:due`, `flag:1`, `prop:ivl>=10`, … — fixed allowlist in
-`core.card_data._ANKI_SEARCH_KEYWORD_RE`, so `12:30` or `http://…` stay literal)
-runs through **Anki's own search syntax** via `col.find_cards`, scoped to the
-subtree. A keyword query Anki can't parse falls back to the substring match.
+### Search
+
+There is one search path: whatever is in the search box is **Anki search
+syntax**, parsed and run by the collection (`core/search.py::find_cards`), so
+a query means here what it means in Anki's browser: `dog cat` is two terms,
+`"dog cat"` a phrase, `front:dog`, `tag:`, `is:`, `prop:`, `re:`, `-`, `or` and
+brackets all work, and a plain word follows Anki's rules for case, accents and
+markup in fields. Nothing is matched in Python.
+
+- **Scope.** `find_cards` joins the query to a `deck:` node for the deck whose
+  cards are being filtered (`col.build_search_string`, so the deck name is
+  escaped by Anki and an `or` in the query cannot escape the deck). The scope
+  is the deck on show for a full render and the section's own deck for a
+  section refresh or mount, so the cost follows the deck, not the collection.
+  Callers intersect the result with the cards they show. `did:` is not used:
+  in Anki 25.09 every term after it is ignored.
+- **The other filters** (tag combo, state chips, criteria) stay predicates
+  over the metadata the render already holds, applied after the search in
+  `compute_allowed`. They are not folded into the query because the state
+  chips use this browser's own classification (`card_state_from_meta`, the
+  one behind the card badges and header counts), which Anki's `is:` terms do
+  not reproduce.
+- **A query Anki rejects** never reaches a render. `CardTray.set_filters`
+  parses it first (`check_search`); on failure it emits `search_failed(message)`
+  with Anki's own message, keeps the previous search, applies whatever else
+  changed and leaves the page alone if nothing did. Anki compiles a regex only
+  when a card first reaches it, so `re:[` passes the parse and fails when run:
+  `RenderMixin._filter_pass`, which every filter pass goes through, then falls
+  back to the previous search (`_search_fallback`) and emits the same signal.
+  The viewer shows "Invalid search" where the match count goes, with the
+  message as tooltip, and toasts the message when the query is entered; an
+  invalid query is not added to the history.
+- **Highlighting** marks the query's plain-text terms only: those without a
+  keyword or field name and not negated (`tag:x -dog cat` marks "cat").
+  `core/search.py::highlight_patterns` reads them from the string Anki
+  normalises the query to and turns Anki's wildcards into regex. The marks
+  are a reading aid, not a record of what Anki matched.
+- **From code**: `FilteringMixin.set_search_query(query)` is the one entry
+  point for "show the cards matching this Anki query in the current view". It
+  puts the query in the box and applies it at once; the saved-search menu and
+  the sidebar's rows (`search_requested`) use it, and so should anything else
+  that searches.
+  `current_search()` returns the box's text, for combining a new term with it
+  through `col.join_searches` / `col.replace_in_search_node` as Anki's sidebar
+  does.
+- **Cost** at 35,000 cards in one deck (Anki 25.09, `tests/synthetic_deck.py`):
+  a plain word 115 ms, a negated word 128 ms, `re:` 96 ms, `is:due` 6 ms,
+  `tag:` 288 ms. The search runs on the UI thread once per applied change,
+  300 ms after the last keystroke.
 
 ```
 card_ids (whole subtree, once per render)
-  ├── Content search   search_cards_with_anki_query / search_cards_by_content
+  ├── Search           core.search.find_cards(col, query, deck_id)   Anki's engine, within the deck
   ├── Tag filter       filter_cards_by_tag(col, cids, tag)
   ├── State filter     filter_cards_by_states(meta, today, chips)  New | Learning | Due | Upcoming | Suspended | Buried
   └── Criteria filter  filter_cards_by_criteria(meta, criteria)    flag, notetype, ease/interval/lapse/review ranges
@@ -1155,7 +1202,7 @@ apps) are additionally refused by the page's own dragover/drop handlers
 - **Single filter pass per render** — content/tag/state/criteria filters run once
   over the whole subtree (`compute_allowed`); sections intersect against the
   result instead of re-running search SQL per section.
-- **Chunked bulk SQL** — metadata/tag/flag/search queries run over card IDs in
+- **Chunked bulk SQL** — metadata/tag/flag queries run over card IDs in
   500-ID chunks via a shared helper, avoiding per-card `col.get_card()` calls.
 - **IO grouping** — Image Occlusion cards sharing a note render as one visual card
   with an SVG overlay, reducing DOM nodes.

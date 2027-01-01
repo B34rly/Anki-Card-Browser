@@ -1,6 +1,6 @@
 """Data-access helpers for card metadata and Image Occlusion parsing.
 
-Provides bulk SQL fetching of card metadata, content search, tag queries,
+Provides bulk SQL fetching of card metadata, tag queries,
 and regex-based extraction of IO mask data from Anki's card answer HTML.
 """
 from __future__ import annotations
@@ -136,71 +136,6 @@ def get_flags_for_cards(col, card_ids: Sequence[int]) -> list[int]:
     ):
         flag_set.add(f)
     return sorted(flag_set)
-
-
-# ── Strip HTML tags for plain-text content search ──
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
-
-
-# Search keywords that mark a query as Anki search syntax. Deliberately a
-# fixed allowlist (not "any word:"), so literal text like "12:30" or
-# "http://…" stays a plain substring search.
-_ANKI_SEARCH_KEYWORD_RE = re.compile(
-    r"(?:^|[\s(])-?(?:deck|tag|is|flag|prop|added|edited|introduced|rated|"
-    r"resched|note|card|nid|cid|mid|re|nc|w|dupe|has-cd|preset):(?=\S)",
-    re.IGNORECASE,
-)
-
-
-def is_anki_query(query: str) -> bool:
-    """True when *query* will be treated as Anki search syntax (keyword:…).
-
-    Exposed for callers that must mirror the search-path decision without
-    running the search — e.g. match highlighting only applies to substring
-    searches, where the typed text is literally what matched.
-    """
-    return bool(_ANKI_SEARCH_KEYWORD_RE.search(query))
-
-
-def search_cards_with_anki_query(
-    col, card_ids: Sequence[int], query: str
-) -> list[int] | None:
-    """Try *query* as Anki search syntax, restricted to *card_ids*.
-
-    A query is treated as Anki syntax when it uses a known search keyword
-    (``tag:x``, ``is:due``, ``flag:1``, ``prop:ivl>=10``, …). Returns None
-    when the query isn't Anki syntax or fails to parse, so the caller can
-    fall back to plain substring search.
-    """
-    if not is_anki_query(query):
-        return None
-    try:
-        found = set(col.find_cards(query))
-    except Exception:
-        return None
-    return [c for c in card_ids if c in found]
-
-
-def search_cards_by_content(col, card_ids: Sequence[int], query: str) -> list[int]:
-    """Return the subset of card_ids whose note fields contain *query* (case-insensitive).
-
-    Searches against notes.flds with HTML tags stripped.
-    """
-    if not card_ids or not query:
-        return list(card_ids)
-    query_lower = query.lower()
-    matched: list[int] = []
-    for cid, flds in _query_in_chunks(
-        col,
-        "SELECT c.id, n.flds "
-        "FROM cards c JOIN notes n ON c.nid = n.id "
-        "WHERE c.id IN ({ph})",
-        card_ids,
-    ):
-        plain = _HTML_TAG_RE.sub("", flds).lower()
-        if query_lower in plain:
-            matched.append(cid)
-    return matched
 
 
 def notetype_names(col, mids) -> list[tuple[int, str]]:

@@ -19,6 +19,7 @@ State contract (owned here, used by both mixins):
     _builder          PageBuilder (display mode + per-render group maps)
     _sheets           PageSheets (notetype stylesheets the page holds)
     _filters          FilterState (from the viewer toolbar)
+    _search_fallback  the search to return to if Anki rejects the current one
     _tracker          ChangeTracker (membership snapshot + mod watermark)
     _collapsed_decks  persisted collapsed deck ids
     _tree_root/_tree_name   the rendered DeckTreeNode + display name
@@ -32,6 +33,7 @@ State contract (owned here, used by both mixins):
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from anki.cards import CardId
 from aqt import gui_hooks, mw
@@ -44,6 +46,7 @@ from aqt.qt import (
 )
 from aqt.webview import AnkiWebViewKind
 
+from ..core.search import InvalidSearch, check_search
 from . import actions
 from .builder import PageBuilder
 from .card_commands import CardCommandsMixin
@@ -91,6 +94,10 @@ class CardTray(
     # so the toolbar can show a match count right next to the search box
     match_count_updated = pyqtSignal(int, int, bool)
 
+    # Anki rejected the search text; carries its message. The search that
+    # was showing stays in force
+    search_failed = pyqtSignal(str)
+
     # The page asked for the toolbar's search box (Ctrl+F or / in the grid)
     search_focus_requested = pyqtSignal()
 
@@ -109,6 +116,7 @@ class CardTray(
         # editor in the detail overlay (config `edit_target`).
         self._edit_target = edit_target
         self._filters = FilterState()
+        self._search_fallback: str = ""
         self._tracker = ChangeTracker()
         self._edit_mode: bool = False
         self._density: str = "comfortable"
@@ -197,8 +205,14 @@ class CardTray(
         sort_reverse: bool = False,
         criteria: dict | None = None,
     ) -> None:
-        """Update filter/sort state and re-render if a deck tree is loaded."""
-        self._filters = FilterState(
+        """Update filter/sort state and re-render if a deck tree is loaded.
+
+        *search_text* is Anki search syntax. If Anki rejects it, search_failed
+        carries its message and the previous search stays, together with
+        whatever else changed; when nothing else did, the page is left alone.
+        """
+        previous = self._filters
+        filters = FilterState(
             search_text=search_text,
             active_chips=active_chips or set(),
             tag_filter=tag_filter,
@@ -206,6 +220,17 @@ class CardTray(
             sort_reverse=sort_reverse,
             criteria=criteria or {},
         )
+        if mw.col is not None:
+            try:
+                check_search(mw.col, search_text)
+            except InvalidSearch as err:
+                self.search_failed.emit(str(err))
+                filters = replace(filters, search_text=previous.search_text)
+                if filters == previous:
+                    return
+        self._filters = filters
+        if filters.search_text != previous.search_text:
+            self._search_fallback = previous.search_text
         if self._tree_root is not None:
             self._render_deck_tree(emit_tags=False)
 

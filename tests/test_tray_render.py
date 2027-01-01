@@ -113,7 +113,7 @@ def test_anki_search_syntax(tray, fake_mw):
     tray.set_filters(search_text="is:suspended")
     assert _rendered_cids(tray._web.page_html) == {cids["date"]}
 
-    # A colon query that Anki can't parse falls back to substring search
+    # Any word before a colon is a field name to Anki: no field, no match
     tray.set_filters(search_text="notakey:banana")
     assert _rendered_cids(tray._web.page_html) == set()
 
@@ -247,17 +247,7 @@ def test_nonempty_deck_has_no_onboarding_state(tray, fake_mw):
     assert "No cards here yet" not in tray._web.page_html
 
 
-# ── page baking: _searchTerm and the empty state ──
-
-
-def test_page_bakes_search_term_for_substring_search(tray, fake_mw):
-    tray.set_filters(search_text="banana")
-    assert 'var _searchTerm = "banana"' in tray._web.page_html
-
-
-def test_page_bakes_blank_search_term_for_anki_query(tray, fake_mw):
-    tray.set_filters(search_text="tag:baking")
-    assert 'var _searchTerm = ""' in tray._web.page_html
+# ── the empty state ──
 
 
 def test_zero_match_search_renders_empty_state(tray, fake_mw):

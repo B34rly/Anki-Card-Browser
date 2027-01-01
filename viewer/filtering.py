@@ -81,29 +81,62 @@ class FilteringMixin:
 
     # ── Search box ──
 
-    def set_search_query(self, query: str) -> None:
-        """Put *query* in the card-search box and apply it at once."""
-        self._card_search.setText(query)
-        self._apply_filters()  # immediate — don't wait out the debounce
-
     def _focus_search(self) -> None:
         """Put the cursor in the card-search box (Ctrl+F, / from the page)."""
         self._card_search.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self._card_search.selectAll()
 
+    def current_search(self) -> str:
+        """The query in the search box, as typed."""
+        return self._card_search.text().strip()
+
+    def set_search_query(self, query: str) -> None:
+        """Show the cards matching Anki search *query* in the current view.
+
+        The one way to search from code: the query goes into the search box
+        and is applied at once (no debounce), within the deck being shown
+        and together with the other filters, exactly as if it were typed.
+        """
+        self._card_search.setText(query)
+        self._apply_filters()
+
     def _on_match_count(self, visible: int, total: int, filtered: bool) -> None:
         """Show "N matches" beside the box while any filter is active."""
+        if self._search_error:
+            return  # the label is saying why the box's query is not applied
         if not filtered:
-            self._match_label.setVisible(False)
+            self._set_match_label("")
             return
         noun = "match" if visible == 1 else "matches"
-        self._match_label.setText(f"{visible} {noun}")
-        self._match_label.setVisible(True)
+        self._set_match_label(f"{visible} {noun}")
 
-    def _commit_search_history(self) -> None:
-        """Record the query on Enter/focus-out; keeps the completer current."""
-        text = self._card_search.text().strip()
+    def _on_search_failed(self, message: str) -> None:
+        """Anki rejected the box's query: say so where the match count goes.
+
+        The label stays short because this happens between keystrokes of a
+        query being typed; Anki's full message is its tooltip, and a toast
+        once the query is entered (_commit_search).
+        """
+        self._search_error = message
+        self._set_match_label("Invalid search", error=True)
+
+    def _set_match_label(self, text: str, error: bool = False) -> None:
+        self._match_label.setText(text)
+        self._match_label.setToolTip(self._search_error)
+        self._match_label.setProperty("error", error)
+        self._match_label.style().unpolish(self._match_label)
+        self._match_label.style().polish(self._match_label)
+        self._match_label.setVisible(bool(text))
+
+    def _commit_search(self) -> None:
+        """Enter or focus-out: record the query, or say why it is invalid."""
+        if self._search_timer.isActive():
+            self._apply_filters()  # the verdict on what is in the box now
+        text = self.current_search()
         if not text or mw.col is None:
+            return
+        if self._search_error:
+            self.tray.show_toast(self._search_error)
             return
         self._history_model.setStringList(push_history(mw.col, text))
 
@@ -118,7 +151,9 @@ class FilteringMixin:
         # A chip click / sort change / clear-all landing while the search
         # debounce is pending must not render the same page twice.
         self._search_timer.stop()
-        search_text = self._card_search.text().strip()
+        # The tray reports a rejected query (search_failed) before it renders.
+        self._search_error = ""
+        search_text = self.current_search()
         active_chips = {k for k, btn in self._chip_buttons.items() if btn.isChecked()}
         tag_filter = self._tag_combo.currentData() or ""
         sort_key = self._sort_combo.currentData() or "deck"
