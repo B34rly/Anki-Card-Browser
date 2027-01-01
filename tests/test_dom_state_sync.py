@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from conftest import deck_node
-from webview_harness import DomPage, js_str
+from webview_harness import DomPage, js_str, spin
 
 
 def _select_unit(page, cid: int) -> None:
@@ -203,6 +203,42 @@ def test_overlay_refresh_during_close_is_dropped(qapp, tray, fake_mw):
             "document.getElementById('overlay').classList.contains('open')"
         )
         assert page.run_js(f"_overlayId === {cids['banana']}")
+    finally:
+        page.close()
+
+
+def _overlay_shown(page) -> dict:
+    return page.run_js(
+        "(function() { var overlay = document.getElementById('overlay');"
+        " return {display: getComputedStyle(overlay).display,"
+        " card: getComputedStyle(document.getElementById('overlay-card')).opacity,"
+        " text: document.getElementById('overlay-card-content').textContent}; })()"
+    )
+
+
+@pytest.mark.parametrize("closes_before, wait_ms", [
+    pytest.param("closeOverlay();", 0, id="closed when not open"),
+    pytest.param(
+        "showCardDetail('<p>first</p>', 1, false); closeOverlay(); closeOverlay();",
+        150, id="closed twice, reopened while fading out",
+    ),
+])
+def test_an_overlay_opened_after_a_redundant_close_is_shown(
+    qapp, tray, fake_mw, closes_before, wait_ms
+):
+    cid = fake_mw.col._test_cids["apple"]
+    page = DomPage(tray._web.page_html, connected=True)
+    try:
+        page.wait_loaded()
+        page.run_js(closes_before + " true")
+        spin(wait_ms)
+
+        page.run_js(f"showCardDetail('<p>shown</p>', {cid}, false); true")
+        spin(700)  # past the close animation's timer and the entrance
+
+        assert _overlay_shown(page) == {
+            "display": "flex", "card": "1", "text": "shown"
+        }
     finally:
         page.close()
 

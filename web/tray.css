@@ -455,7 +455,12 @@ body.dragging-card .card-frame:hover {
 :root { --grid-gap: 14px; --grid-min-col: 280px; --card-pad: 14px; }
 body.density-compact { --grid-gap: 8px; --grid-min-col: 220px; --card-pad: 8px; }
 body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18px; }
-.deck-cards { padding: var(--grid-gap); }
+/* A hovered card grows by 3% (.card-frame:hover), which for a card wider
+   than about 66 times the padding here is more than the padding: without the
+   clip it reached past the window's edge and the page scrolled sideways.
+   Sideways only: menus, and chunks that overlap (margin-top below), reach
+   out of this box downwards and upwards. */
+.deck-cards { padding: var(--grid-gap); overflow-x: clip; }
 .card-chunk {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(var(--grid-min-col), 1fr));

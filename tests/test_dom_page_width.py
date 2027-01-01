@@ -6,6 +6,8 @@ from __future__ import annotations
 from contextlib import contextmanager
 
 import pytest
+from PyQt6.QtCore import QPoint
+from PyQt6.QtTest import QTest
 
 from conftest import add_basic_note, deck_node, make_tray
 from webview_harness import DomPage, spin
@@ -129,3 +131,141 @@ def test_jumping_to_a_deck_on_a_narrow_page_puts_its_header_at_the_top(
     assert found["info"]["top"] >= found["name"]["bottom"]  # the tall header
     assert abs(found["header"]["top"]) < 1
     assert first_card >= found["header"]["bottom"]
+
+
+# ── A hovered card, and what else reaches out of the cards' box ──
+
+# Wraps, so its card spans every column of a wide page.
+PROSE = "lorem ipsum dolor sit amet " * 150
+
+
+@pytest.fixture
+def wide_tray(fake_mw, fake_webview_cls, monkeypatch):
+    """Deck Wide: a card of long prose among six short ones, and a subdeck."""
+    for i in range(7):
+        add_basic_note(fake_mw.col, "Wide", f"card {i}", PROSE if i == 3 else "x")
+    add_basic_note(fake_mw.col, "Wide::Sub", "subdeck card", "y")
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.set_deck_tree(deck_node(fake_mw.col, "Wide"), "Wide")
+    yield tray
+    tray.cleanup()
+
+
+def _card_box(page, cid: int) -> dict:
+    return page.run_js(
+        f"(function() {{ var card = document.getElementById('card-{cid}');"
+        " var r = card.getBoundingClientRect();"
+        " var cards = card.closest('.deck-cards').getBoundingClientRect();"
+        " return {left: r.left, right: r.right, top: r.top, width: r.width,"
+        " hovered: card.matches(':hover'),"
+        " cardsLeft: cards.left, cardsRight: cards.right,"
+        " content: document.documentElement.scrollWidth,"
+        " window: document.documentElement.clientWidth}; })()"
+    )
+
+
+def _hover(page, cid: int) -> dict:
+    """Move the mouse onto card *cid*; its box once it has grown."""
+    box = _card_box(page, cid)
+    QTest.mouseMove(
+        page.view.focusProxy(),
+        QPoint(int(box["left"] + box["width"] / 2), int(box["top"] + 40)),
+    )
+    spin(500)  # the growth is a 0.2 s transition
+    return _card_box(page, cid)
+
+
+def test_hovering_a_card_as_wide_as_the_page_does_not_scroll_it_sideways(
+    qapp, wide_tray, fake_mw
+):
+    cid = fake_mw.col.find_cards("deck:Wide -deck:Wide::*")[3]
+    with _open_page(wide_tray, 1100) as page:
+        before = _card_box(page, cid)
+        hovered = _hover(page, cid)
+
+    assert before["width"] > 1000  # it spans the page
+    assert hovered["hovered"]
+    assert hovered["width"] > before["width"] * 1.02  # and still grows
+    assert hovered["right"] > hovered["window"]  # past the window's edge
+    assert hovered["content"] <= hovered["window"]
+
+
+def test_a_hovered_card_of_one_column_grows_inside_the_cards_box(
+    qapp, wide_tray, fake_mw
+):
+    first = fake_mw.col.find_cards("deck:Wide -deck:Wide::*")[0]
+    with _open_page(wide_tray, 1100) as page:
+        before = _card_box(page, first)
+        hovered = _hover(page, first)
+
+    assert before["left"] - before["cardsLeft"] < 30  # at the left edge
+    assert hovered["hovered"]
+    assert hovered["width"] > before["width"] * 1.02
+    assert hovered["left"] >= hovered["cardsLeft"]  # nothing of it is cut
+
+
+# What is on screen at the middle of each edge of an element: the element
+# itself (true) unless it is cut off there or under something else.
+_EDGES_ARE_ITS_OWN = """
+(function(el) {
+    var r = el.getBoundingClientRect();
+    var x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+    return [[r.left + 2, y], [r.right - 2, y], [x, r.top + 2], [x, r.bottom - 2]]
+        .map(function(p) {
+            var at = document.elementFromPoint(p[0], p[1]);
+            return !!at && el.contains(at);
+        });
+})(%s)
+"""
+
+
+@pytest.mark.parametrize("density", ["compact", "comfortable", "spacious"])
+def test_menus_and_rings_at_the_edges_of_the_cards_box_are_not_cut(
+    qapp, wide_tray, fake_mw, density
+):
+    cids = fake_mw.col.find_cards("deck:Wide -deck:Wide::*")
+    with _open_page(wide_tray, 1100) as page:
+        page.run_js(f"setDensity({density!r}); true")
+        page.pump_bridge(wide_tray)
+        edges = page.run_js(
+            "(function() { var cards = document.querySelector('.deck-cards');"
+            " var box = cards.getBoundingClientRect();"
+            " var units = Array.from(cards.querySelectorAll('.card-frame'))"
+            ".map(function(u) { return u.getBoundingClientRect(); });"
+            " return {left: Math.min.apply(null, units.map(function(r) {"
+            " return r.left; })) - box.left,"
+            " right: box.right - Math.max.apply(null, units.map(function(r) {"
+            " return r.right; })),"
+            " down: getComputedStyle(cards).overflowY}; })()"
+        )
+        menus = []
+        # The last card of the parent deck: its menu reaches below the cards'
+        # box, over the subdeck's header. The first: at the left edge.
+        for cid in (cids[-1], cids[0]):
+            page.run_js(
+                f"(function() {{ var card = document.getElementById('card-{cid}');"
+                " card.scrollIntoView({block: 'center'});"
+                " card.querySelector('.card-menu-btn').click(); return true; })()"
+            )
+            menus.append(page.run_js(
+                _EDGES_ARE_ITS_OWN % f"document.getElementById('menu-{cid}')"
+            ))
+            page.run_js("closeAllCardMenus(); true")
+        # The subdeck header's plus menu hangs over the subdeck's cards.
+        page.run_js(
+            "(function() { var button = document.querySelector("
+            "'.deck-header .header-plus-btn');"
+            " button.scrollIntoView({block: 'center'}); button.click();"
+            " return true; })()"
+        )
+        plus = page.run_js(
+            _EDGES_ARE_ITS_OWN % "document.querySelector('.plus-menu.open')"
+        )
+
+    # The selection's glow is 4 px wide and the keyboard ring ends 4 px out
+    # (2 px wide, 2 px away): both fit between a card and the box's edge.
+    assert edges["left"] >= 4
+    assert edges["right"] >= 4
+    assert edges["down"] == "visible"
+    assert menus == [[True] * 4] * 2
+    assert plus == [True] * 4
