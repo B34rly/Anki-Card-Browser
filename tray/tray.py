@@ -68,8 +68,9 @@ class CardTray(
     # Emits when a new subdeck is created (so the viewer can refresh the tree)
     subdeck_created = pyqtSignal()
 
-    # Emits sorted list of tag strings for the current deck
-    tags_updated = pyqtSignal(list)
+    # The current deck's tag set may have changed (deck switch, note op).
+    # Carries no list: listeners call deck_tags() when they show one.
+    tags_changed = pyqtSignal()
 
     # Emits sorted list of flag ints for the current deck
     flags_updated = pyqtSignal(list)

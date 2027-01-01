@@ -148,8 +148,8 @@ def test_tag_mutation_refreshes_dropdown_options(tray, fake_mw, monkeypatch):
     the menu never appeared in the filter dropdown until deck switch."""
     col = fake_mw.col
     cids = col._test_cids
-    emitted: list[list] = []
-    tray.tags_updated.connect(emitted.append)
+    announced: list[bool] = []
+    tray.tags_changed.connect(lambda: announced.append(True))
     monkeypatch.setattr(
         addon_module("tray.actions").QInputDialog, "getText",
         staticmethod(lambda *a, **k: ("freshtag", True)),
@@ -157,7 +157,8 @@ def test_tag_mutation_refreshes_dropdown_options(tray, fake_mw, monkeypatch):
 
     tray._on_bridge_cmd(f"add_tag:{cids['apple']}")
 
-    assert emitted and "freshtag" in emitted[-1]
+    assert announced == [True]
+    assert tray.deck_tags() == ["baking", "freshtag"]
 
 
 def test_filter_tag_bridge_emits_signal(tray, fake_mw):

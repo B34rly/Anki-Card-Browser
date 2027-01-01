@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import addon_module, install_fake_mw
+from conftest import add_basic_note, addon_module, install_fake_mw
 
 
 @pytest.fixture
@@ -104,6 +104,7 @@ def test_tag_pill_request_sets_combo_and_filters(widget, fake_mw):
 
 
 def test_filter_chips_show_and_clear(widget, fake_mw):
+    _open_tag_filter(widget)
     idx = widget._tag_combo.findData("baking")
     assert idx > 0, "sample tag should be in the dropdown"
     widget._tag_combo.setCurrentIndex(idx)  # → _apply_filters → chips
@@ -116,6 +117,93 @@ def test_filter_chips_show_and_clear(widget, fake_mw):
     assert widget._tag_combo.currentData() == ""
     assert layout.count() == 0
     assert widget.tray._filters.tag_filter == ""
+
+
+# ── Tag filter: rows are read when the control is used ──
+
+
+def _tag_rows(widget) -> list[str]:
+    combo = widget._tag_combo
+    return [combo.itemText(i) for i in range(combo.count())]
+
+
+def _open_tag_filter(widget) -> list[str]:
+    """Open the tag dropdown as a click does; returns the rows it shows."""
+    widget._tag_combo.showPopup()
+    widget._tag_combo.hidePopup()
+    return _tag_rows(widget)
+
+
+def _add_tag_from_card_menu(widget, monkeypatch, cid: int, tag: str) -> None:
+    monkeypatch.setattr(
+        addon_module("tray.actions").QInputDialog, "getText",
+        staticmethod(lambda *a, **k: (tag, True)),
+    )
+    widget.tray._on_bridge_cmd(f"add_tag:{cid}")
+
+
+@pytest.fixture
+def tag_sql(fake_mw, monkeypatch):
+    """Every statement reading ``notes.tags``, recorded as the real db runs it."""
+    seen: list[str] = []
+    db = fake_mw.col.db
+
+    def recording(method):
+        def run(sql, *args, **kwargs):
+            if "tags" in sql:
+                seen.append(sql)
+            return method(sql, *args, **kwargs)
+        return run
+
+    for name in ("all", "list", "first", "scalar"):
+        monkeypatch.setattr(db, name, recording(getattr(db, name)))
+    return seen
+
+
+def test_tag_filter_lists_the_decks_tags_when_opened(widget, fake_mw, monkeypatch):
+    col = fake_mw.col
+    add_basic_note(col, "Other", "fig tart", "glazed", tags=["pastry", "Autumn"])
+    widget._populate_combo()  # the new deck joins the dropdown
+    widget.tray.isVisible = lambda: True  # ops refresh at once, as when shown
+
+    assert _open_tag_filter(widget) == ["All tags", "baking"]
+
+    _add_tag_from_card_menu(widget, monkeypatch, col._test_cids["apple"], "freshtag")
+    assert _open_tag_filter(widget) == ["All tags", "baking", "freshtag"]
+
+    widget._combo.setCurrentIndex(widget._combo.findText("Other"))
+    assert _open_tag_filter(widget) == ["All tags", "Autumn", "pastry"]
+
+
+def test_tag_filter_lists_tags_when_reached_by_keyboard(widget, fake_mw):
+    """Arrow keys step through the rows without a popup ever opening."""
+    from aqt.qt import QApplication, QEvent, QFocusEvent, Qt
+
+    QApplication.sendEvent(
+        widget._tag_combo,
+        QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason),
+    )
+    assert _tag_rows(widget) == ["All tags", "baking"]
+
+
+def test_opening_a_deck_does_not_read_tags(widget, fake_mw, tag_sql, monkeypatch):
+    """Reading a big deck's tags takes as long as the rest of opening it, and
+    only the tag dropdown shows them: the read waits until that is used."""
+    col = fake_mw.col
+    add_basic_note(col, "Other", "fig tart", "glazed", tags=["pastry"])
+    widget._populate_combo()
+    widget.tray.isVisible = lambda: True
+
+    widget._combo.setCurrentIndex(widget._combo.findText("Other"))
+    widget._combo.setCurrentIndex(widget._combo.findText("Parent"))
+    _add_tag_from_card_menu(widget, monkeypatch, col._test_cids["apple"], "freshtag")
+    assert "Parent" in widget.tray.title  # the deck did open
+    assert tag_sql == []
+
+    assert _open_tag_filter(widget) == ["All tags", "baking", "freshtag"]
+    assert len(tag_sql) == 1
+    _open_tag_filter(widget)  # nothing changed since: no second read
+    assert len(tag_sql) == 1
 
 
 def test_saved_searches_roundtrip(widget, fake_mw, monkeypatch):

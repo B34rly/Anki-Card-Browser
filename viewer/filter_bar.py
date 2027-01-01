@@ -10,6 +10,8 @@ from aqt.qt import (
     QFrame,
 )
 
+from .on_demand_combo import OnDemandComboBox
+
 # ── Flag constants ──
 FLAG_NAMES: dict[int, str] = {
     1: "Red", 2: "Orange", 3: "Green", 4: "Blue",
@@ -27,9 +29,10 @@ def build_filter_panel(widget) -> QFrame:
     form.setHorizontalSpacing(12)
 
     # Tag
-    widget._tag_combo = QComboBox()
+    widget._tag_combo = OnDemandComboBox()
     widget._tag_combo.addItem("All tags", userData="")
     widget._tag_combo.setMinimumWidth(140)
+    widget._tag_combo.rows_requested.connect(widget._load_tag_rows)
     widget._tag_combo.currentIndexChanged.connect(widget._apply_filters)
     form.addRow("Tag:", widget._tag_combo)
 

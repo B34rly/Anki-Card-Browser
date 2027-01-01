@@ -45,8 +45,8 @@ _ROUNDS_PER_STOP = 3
 # Result key → (table label, format), in table order.
 ROWS = {
     "python_blocked_ms": ("Python before anything is shown (`set_deck_tree`)", "{:,.0f} ms"),
-    "tags_ms": ("- of which `get_tags_for_cards`", "{:,.0f} ms"),
     "placeholders_ms": ("- of which building placeholders", "{:,.0f} ms"),
+    "tags_ms": ("Reading the deck's tags, once the tag filter is opened", "{:,.0f} ms"),
     "page_bytes": ("Page size", "{:,} bytes"),
     "page_load_ms": ("Page load, including the initial `layoutAllGrids()`", "{:,.0f} ms"),
     "dom_nodes": ("DOM nodes", "{:,}"),
@@ -129,10 +129,6 @@ def run_benchmark(col, media_dir: Path) -> dict:
 def _measure(col, media_dir: Path, tray, monkeypatch) -> dict:
     results: dict = {}
     _accumulate_time(
-        monkeypatch, addon_module("tray.render"), "get_tags_for_cards",
-        results, "tags_ms",
-    )
-    _accumulate_time(
         monkeypatch, addon_module("tray.builder").PageBuilder, "build_items",
         results, "placeholders_ms",
     )
@@ -141,6 +137,9 @@ def _measure(col, media_dir: Path, tray, monkeypatch) -> dict:
     opened = time.time()
     tray.set_deck_tree(deck, deck.name)
     results["python_blocked_ms"] = _ms_since(opened)
+    asked = time.time()
+    tray.deck_tags()
+    results["tags_ms"] = _ms_since(asked)
     html = tray._web.page_html
     results["page_bytes"] = len(html.encode())
 

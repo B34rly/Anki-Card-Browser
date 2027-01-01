@@ -62,6 +62,7 @@ card-browser/
 │   ├── auto_refresh.py         AutoRefreshMixin — refresh on structural changes and finished syncs
 │   ├── undo.py                 UndoMixin — undo / redo buttons
 │   ├── filter_bar.py           Advanced filter panel + criteria builders + active-filter chips
+│   ├── on_demand_combo.py      OnDemandComboBox — a combo that asks for its rows when opened or focused
 │   ├── searches.py             Saved searches (☆ menu) — named queries in the collection config
 │   ├── hosts.py                CardBrowserWindow / EmbeddedBrowser + open_card_browser()
 │   └── style.py                Qt stylesheet + toolbar SVG icons
@@ -111,6 +112,8 @@ unit-test directly.
 - `search_cards_by_content` / `search_cards_with_anki_query` / `filter_cards_by_tag`
   / `get_tags_for_cards` / `get_flags_for_cards` — chunked queries (shared
   `_query_in_chunks` helper).
+- `get_tags_for_decks(col, deck_ids)` — the tags of a whole deck tree, read by
+  deck id (one pass over its notes); `get_tags_for_cards` is for a selection.
 - `is_io_mid(col, mid)` — cached Image Occlusion notetype check; `clear_caches()`
   resets the cache on profile change.
 - `get_note_fields(col, nid)` / `get_card_template_names(col, nid)` — field-name/
@@ -216,7 +219,7 @@ here, used by every mixin): `_web` (`TrayWebView`), `_builder` (`PageBuilder`),
 - **`_on_filter_tag`**: relays a clicked tag pill's `filter_tag:<tag>` payload
   to `tag_filter_requested`, which the viewer's toolbar uses to set the tag
   filter combo.
-- **Signals**: `visible_section_changed`, `subdeck_created`, `tags_updated`,
+- **Signals**: `visible_section_changed`, `subdeck_created`, `tags_changed`,
   `flags_updated`, `notetypes_updated`, `tag_filter_requested`,
   `match_count_updated`, `search_focus_requested`, `clear_filters_requested`,
   `sort_requested`.
@@ -287,7 +290,10 @@ bridge commands; the page update comes from the refresh pipeline.
 - **Header counts and title**: `_refresh_header_counts`, `_refresh_all_header_counts`,
   `_update_title` fetch metadata once per call and thread it through every
   affected header.
-- **Tree lookups**: `_tree_deck_ids`, `_find_node_context`, `_ancestor_deck_ids`.
+- **Tree lookups**: `_tree_deck_ids`, `_find_node_context`, `_ancestor_deck_ids`,
+  and `deck_tags()`: the rendered tree's tags, read when called. No render
+  reads them (on a large deck that costs as much as the rest of the render);
+  renders and note ops only emit `tags_changed`.
 - **Lazy-load / preview serving**: `_on_lazy_load`, `_on_lazy_load_note_cards`,
   `_on_preview_card`, `scroll_to_deck`.
 
@@ -414,7 +420,11 @@ and returns the panel. No behaviour lives there.
 
 **`filtering.py`** — **`FilteringMixin`**: gathers the toolbar's state and pushes
 it to the tray (`_apply_filters` is the single exit), and keeps the controls in
-step with what the tray reports back.
+step with what the tray reports back. The flag and notetype combos are refilled
+from the lists the tray emits. The tag combo is an `OnDemandComboBox`
+(`on_demand_combo.py`): the tray's `tags_changed` only marks its rows stale, and
+`_load_tag_rows` fetches `tray.deck_tags()` when the combo is next opened or
+focused.
 
 **Filter toolbar (Row 1):** content search (`QLineEdit`, 300 ms debounce,
 history-fed `QCompleter`; Ctrl+F — a `QShortcut` here plus the `focus_search`
@@ -578,11 +588,13 @@ The browser keeps itself in sync without full page reloads wherever possible.
        go stale from an action that changed its unit, closing it if the unit
        vanished — it leaves an open inline edit form (`_open_detail = ("edit",
        cid)`) alone rather than clobbering unsaved DOM-only text;
-    5. `_emit_filter_options()` (`tray/render.py::RenderMixin`) re-fetches tags
-       and/or flags over the tree (whichever the op touched) and emits
-       `tags_updated` / `flags_updated`, so the toolbar's tag/flag dropdowns
-       pick up a tag or flag added via a menu/bulk action immediately, instead
-       of only on the next deck change.
+    5. `_emit_filter_options()` (`tray/render.py::RenderMixin`) keeps the
+       toolbar's dropdowns in step with whichever the op touched, instead of
+       only on the next deck change: a card change re-fetches the tree's flags
+       and emits `flags_updated`; a note change re-fetches its notetypes
+       (`notetypes_updated`) and emits `tags_changed`, which marks the tag
+       dropdown stale so that it re-reads the tags when next opened (tags are
+       never read as part of a refresh).
     The whole handler is wrapped so any targeted-refresh edge case converges to a
     full (scroll-preserving) re-render instead of leaving a stale view.
 - **Sync** (`sync_did_finish`) → full refresh. Synced changes carry their original

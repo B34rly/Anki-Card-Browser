@@ -124,7 +124,7 @@ def test_search_empty_card_ids_returns_empty(sample_col):
     assert card_data.search_cards_by_content(sample_col, [], "banana") == []
 
 
-# ── filter_cards_by_tag / get_tags_for_cards / get_flags_for_cards ──
+# ── filter_cards_by_tag / get_tags_for_cards / get_tags_for_decks / get_flags_for_cards ──
 
 
 def test_filter_cards_by_tag(sample_col):
@@ -153,6 +153,13 @@ def test_get_tags_for_cards_sorted_case_insensitive(sample_col):
     tags = card_data.get_tags_for_cards(sample_col, deck_cids)
     assert tags == sorted(tags, key=str.lower)
     assert "apple-tag" in tags and "Zebra" in tags and "baking" in tags
+
+
+def test_get_tags_for_decks_reads_only_those_decks(sample_col):
+    add_basic_note(sample_col, "Parent", "own", "back", tags=["Zebra"])
+    add_basic_note(sample_col, "Parent::Beta", "quince", "back", tags=["jam", "Autumn"])
+    dids = [sample_col.decks.id(n) for n in ("Parent::Alpha", "Parent::Beta")]
+    assert card_data.get_tags_for_decks(sample_col, dids) == ["Autumn", "baking", "jam"]
 
 
 def test_get_flags_for_cards(sample_col):
