@@ -560,8 +560,7 @@ twice. Clicking a tag pill on a card (`tagClicked` in JS → `filter_tag` bridge
 command → `tag_filter_requested` signal) sets the tag combo the same way.
 
 **Filter toolbar (Row 2):** "Filters" toggle (opens the advanced panel),
-collapse-all / expand-all buttons (⊟/⊞, call `tray.set_all_collapsed`), a
-"Duplicates…" button (`viewer/duplicates.py`), the
+collapse-all / expand-all buttons (⊟/⊞, call `tray.set_all_collapsed`), the
 active advanced filters as removable chips (`filter_bar.py::update_filter_chips`
 — each chip clears just its own filter; replaced the old summary label), the
 sort dropdown (10 modes) and an asc/desc direction toggle.
@@ -573,8 +572,10 @@ and tray on structural (deck / notetype) changes and after a sync (see
 **`undo.py`** — **`UndoMixin`**: the undo / redo buttons, kept in step with the
 collection's undo stack after every op.
 
-**`duplicates.py`** — **`FindDuplicatesMixin`**: opens Anki's Find Duplicates
-dialog (`DuplicatesDialog`, Anki's class with only the click on a group
+**`duplicates.py`** — **`FindDuplicatesMixin`**: the find-duplicates button
+(in the deck panel's button row, which has width to spare under the panel's
+minimum; the filter toolbar's rows set the window's minimum width) opens
+Anki's Find Duplicates dialog (`DuplicatesDialog`, Anki's class with only the click on a group
 overridden). A clicked group arrives as an `nid:` search; `show_duplicates`
 applies it with `set_search_query` and moves the deck dropdown to "All decks",
 since the duplicates of a note can be in any deck. The dialog's "Tag
