@@ -81,6 +81,11 @@ class FilteringMixin:
 
     # ── Search box ──
 
+    def set_search_query(self, query: str) -> None:
+        """Put *query* in the card-search box and apply it at once."""
+        self._card_search.setText(query)
+        self._apply_filters()  # immediate — don't wait out the debounce
+
     def _focus_search(self) -> None:
         """Put the cursor in the card-search box (Ctrl+F, / from the page)."""
         self._card_search.setFocus(Qt.FocusReason.ShortcutFocusReason)

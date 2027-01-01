@@ -10,7 +10,7 @@ dist:
 	mkdir -p build
 	zip -r -q build/card-browser.ankiaddon \
 		__init__.py manifest.json config.json config.md LICENSE \
-		core decks rendering tray viewer web \
+		core decks rendering sidebar tray viewer web \
 		-x "*/__pycache__/*" -x "*.pyc"
 	@unzip -l build/card-browser.ankiaddon | tail -1
 

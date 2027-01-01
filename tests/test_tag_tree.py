@@ -1,0 +1,38 @@
+"""The lazily split tag tree (core/tag_tree.py) against Anki's own."""
+from __future__ import annotations
+
+from conftest import add_basic_note, addon_module
+
+tag_tree = addon_module("core.tag_tree")
+
+
+def _ours(nodes) -> list:
+    return [(n.name, _ours(n.children())) for n in nodes]
+
+
+def _ankis(node) -> list:
+    return [(c.name, _ankis(c)) for c in node.children]
+
+
+def test_fully_expanded_tree_equals_ankis(col):
+    """Same nodes, nesting, spelling and order as col.tags.tree(), including
+    parents that are no tag themselves and tags differing only in case."""
+    add_basic_note(col, "D", "one", "", tags=[
+        "Zeta", "alpha::B", "alpha::a::deep::er", "Alpha::c", "beta",
+        "_under", "#hash", "a(b)", "über::x",
+    ])
+    add_basic_note(col, "D", "two", "", tags=["alpha", "beta::only::leaf"])
+
+    ours = _ours(tag_tree.tag_roots(col))
+    assert ours == _ankis(col.tags.tree())
+    assert ("alpha", [("a", [("deep", [("er", [])])]), ("B", []), ("c", [])]) in ours
+
+
+def test_node_knows_its_full_name_and_whether_it_has_children(col):
+    add_basic_note(col, "D", "one", "", tags=["cooking::fruit::citrus", "plain"])
+    cooking, plain = tag_tree.tag_roots(col)
+    assert (cooking.has_children, plain.has_children) == (True, False)
+    (fruit,) = cooking.children()
+    (citrus,) = fruit.children()
+    assert citrus.full_name == "cooking::fruit::citrus"
+    assert citrus.children() == []

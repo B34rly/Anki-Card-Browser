@@ -45,8 +45,8 @@ Responsibilities*.
 
 - **`core/`** — collection data and domain logic. No Qt, no HTML: `card_data.py`
   (SQL/search/IO parsing), `card_state.py` (state classification, sort/filter),
-  `note_grouping.py` (note-level grouping). Safe to reason about without a
-  webview in the picture.
+  `note_grouping.py` (note-level grouping), `tag_tree.py` (the tags as a
+  lazily split tree). Safe to reason about without a webview in the picture.
 - **`rendering/`** — pure HTML builders, split by shape: `frames.py` (base card
   chrome + the multiselect bar), `io_cards.py` (Image Occlusion), `notes.py`
   (field tables / note groups), `detail.py` (the inspector overlay),
@@ -54,7 +54,9 @@ Responsibilities*.
   package (`from ..rendering import …`), not the submodules directly.
 - **`decks/`** — the deck side: `data.py` (pure queries), `ops.py` (prompt-driven
   mutations shared by the sidebar and the tray's header menus), `sidebar.py`
-  (the `DeckTree` widget).
+  (the `DeckTree` widget: the sidebar tree and its Decks section).
+- **`sidebar/`** — the sidebar tree's other sections: `tags.py` (the Tags
+  section, built as it is expanded).
 - **`tray/`** — the card tray webview and the Python↔JS bridge. `tray.py` owns
   the widget, the refresh pipeline and bridge dispatch; its mixins each hold
   one concern: `render.py` / `refresh.py` (full renders vs. targeted updates),
@@ -102,7 +104,8 @@ Responsibilities*.
 | Change how toolbar filters, search or sort behave | `viewer/filtering.py`          |
 | Change the window / embedded hosts     | `viewer/hosts.py`                   |
 | Change the advanced filter panel       | `viewer/filter_bar.py`              |
-| Change the sidebar tree                | `decks/sidebar.py`                  |
+| Change the sidebar tree or its Decks section | `decks/sidebar.py`            |
+| Change the sidebar's Tags section      | `sidebar/tags.py`, `core/tag_tree.py` |
 | Change deck data queries               | `decks/data.py`                     |
 | Change deck add/rename/delete dialogs  | `decks/ops.py`                      |
 

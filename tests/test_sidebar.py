@@ -1,12 +1,21 @@
-"""Sidebar deck tree: collapse persistence and name-filter behaviour.
+"""Sidebar tree: its sections, deck collapse persistence and name filter,
+card drops, and the Tags section.
 
-The sidebar's expansion state is persisted per collection (key
+The deck rows' expansion state is persisted per collection (key
 cardBrowser_sidebar_collapsed, separate from the tray's set) and restored on
-every populate; the name filter's match-expansion is temporary.
+every populate; the name filter's match-expansion is temporary. Tag rows are
+created as they are expanded.
 """
 from __future__ import annotations
 
-from conftest import addon_module, deck_node
+from conftest import (
+    add_basic_note,
+    addon_module,
+    click_sidebar_row,
+    deck_node,
+    sidebar_labels,
+    sidebar_row,
+)
 
 _CFG_KEY = "cardBrowser_sidebar_collapsed"
 
@@ -87,9 +96,22 @@ class _FakeMime:
 
 
 class _FakeDragEvent:
-    def __init__(self, text, in_app=True):
+    def __init__(self, text, in_app=True, at=None):
         self._mime = _FakeMime(text)
         self._src = object() if in_app else None
+        self._at = at
+        self.accepted = None
+
+    def position(self):
+        from aqt.qt import QPointF
+
+        return QPointF(self._at)
+
+    def acceptProposedAction(self):
+        self.accepted = True
+
+    def ignore(self):
+        self.accepted = False
 
     def source(self):
         return self._src
@@ -116,3 +138,177 @@ def test_drop_refused_in_view_mode(fake_mw):
     w = _make_tree(fake_mw)
     w.edit_mode = False
     assert w._tree._drag_cids(_FakeDragEvent("123")) is None
+
+
+def _drag_over(w, item) -> bool:
+    w.resize(300, 600)
+    w.show()
+    evt = _FakeDragEvent("123", at=w._tree.visualItemRect(item).center())
+    w._tree.dragMoveEvent(evt)
+    return evt.accepted
+
+
+def test_card_drag_is_offered_a_drop_only_over_deck_rows(qapp, fake_mw):
+    w = _make_tree(fake_mw)
+    w.edit_mode = True
+    assert _drag_over(w, sidebar_row(w, "Decks", "Alpha")) is True
+    assert _drag_over(w, sidebar_row(w, "Decks")) is False
+    assert _drag_over(w, sidebar_row(w, "Tags")) is False
+
+
+# ── sections ──
+
+
+def test_sections_follow_ankis_order_with_the_decks_under_their_own(qapp, fake_mw):
+    w = _make_tree(fake_mw)
+    assert sidebar_labels(w._tree.invisibleRootItem()) == ["Decks", "Tags"]
+    assert sidebar_labels(sidebar_row(w, "Decks")) == ["Alpha", "Beta"]
+    assert sidebar_row(w, "Decks").isExpanded()
+
+
+# ── Tags section ──
+
+
+def _tagged_tree(fake_mw):
+    col = fake_mw.col
+    add_basic_note(col, "Parent", "lemon", "", tags=["cooking::fruit::citrus"])
+    add_basic_note(col, "Parent", "leek", "", tags=["cooking::veg"])
+    return _make_tree(fake_mw)
+
+
+def test_tag_rows_appear_a_level_at_a_time_as_they_are_opened(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    tags = sidebar_row(w, "Tags")
+    assert not tags.isExpanded()
+    assert sidebar_labels(tags) == []
+
+    tags.setExpanded(True)  # the user opens the section
+    assert sidebar_labels(tags) == ["Untagged", "baking", "cooking"]
+    cooking = sidebar_row(w, "Tags", "cooking")
+    assert not cooking.isExpanded()
+    assert sidebar_labels(cooking) == []
+
+    cooking.setExpanded(True)
+    assert sidebar_labels(cooking) == ["fruit", "veg"]
+    assert sidebar_labels(sidebar_row(w, "Tags", "cooking", "fruit")) == []
+
+
+def test_only_tags_with_child_tags_can_be_opened(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    model = w._tree.model()
+
+    def openable(*labels) -> bool:
+        return model.hasChildren(w._tree.indexFromItem(sidebar_row(w, *labels)))
+
+    assert openable("Tags", "cooking")
+    assert not openable("Tags", "baking")
+    assert not openable("Tags", "Untagged")
+
+
+def _clicked_search(w, *labels) -> list[str]:
+    seen: list[str] = []
+    w.search_requested.connect(seen.append)
+    click_sidebar_row(w, sidebar_row(w, *labels))
+    return seen
+
+
+def test_clicking_a_tag_asks_for_its_search(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    assert _clicked_search(w, "Tags", "cooking", "fruit") == ["tag:cooking::fruit"]
+
+
+def test_clicking_untagged_and_the_section_ask_for_ankis_searches(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    assert _clicked_search(w, "Tags", "Untagged") == ["-tag:_*"]
+    assert _clicked_search(w, "Tags")[-1] == "tag:_*"
+
+
+def test_clicking_a_deck_row_asks_for_no_search(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    selected: list[str] = []
+    w.deck_selected.connect(lambda _did, name: selected.append(name))
+    assert _clicked_search(w, "Decks", "Alpha") == []
+    assert selected == ["Parent::Alpha"]
+
+
+def test_refresh_shows_new_tags_and_keeps_open_tags_open(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking", "fruit").setExpanded(True)
+
+    add_basic_note(fake_mw.col, "Parent", "lime", "", tags=["cooking::fruit::lime"])
+    add_basic_note(fake_mw.col, "Parent", "salt", "", tags=["pantry"])
+    w.refresh_tags()
+
+    assert sidebar_labels(sidebar_row(w, "Tags")) == [
+        "Untagged", "baking", "cooking", "pantry",
+    ]
+    fruit = sidebar_row(w, "Tags", "cooking", "fruit")
+    assert fruit.isExpanded()
+    assert sidebar_labels(fruit) == ["citrus", "lime"]
+
+
+def test_a_tag_closed_by_the_user_stays_closed_after_refresh(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(False)
+    w.refresh_tags()
+    cooking = sidebar_row(w, "Tags", "cooking")
+    assert not cooking.isExpanded()
+    assert sidebar_labels(cooking) == []
+
+
+def test_repopulating_the_decks_leaves_the_tags_section_as_it_was(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+    w.populate(deck_node(fake_mw.col, "Parent"), "Parent")
+    assert sidebar_labels(w._tree.invisibleRootItem()) == ["Decks", "Tags"]
+    assert sidebar_labels(sidebar_row(w, "Tags", "cooking")) == ["fruit", "veg"]
+
+
+def test_deck_name_filter_leaves_the_tags_section_alone(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    w.filter("alpha")
+    assert sidebar_row(w, "Decks", "Beta").isHidden()
+    assert not sidebar_row(w, "Tags").isHidden()
+    assert not sidebar_row(w, "Tags", "cooking").isHidden()
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)  # still opens on demand
+    assert sidebar_labels(sidebar_row(w, "Tags", "cooking")) == ["fruit", "veg"]
+
+
+def test_a_closed_tags_section_reads_nothing_until_it_is_opened(qapp, fake_mw):
+    w = _tagged_tree(fake_mw)
+    tags = sidebar_row(w, "Tags")
+    w.refresh_tags()  # what every deck change triggers
+    assert sidebar_labels(tags) == []
+
+    add_basic_note(fake_mw.col, "Parent", "salt", "", tags=["pantry"])
+    tags.setExpanded(True)
+    assert sidebar_labels(tags) == ["Untagged", "baking", "cooking", "pantry"]
+
+
+def test_deck_highlight_follows_the_tray_only_until_a_tag_is_clicked(qapp, fake_mw):
+    col = fake_mw.col
+    alpha = col.decks.id_for_name("Parent::Alpha")
+    beta = col.decks.id_for_name("Parent::Beta")
+    w = _tagged_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+
+    w.highlight_deck(alpha)  # the tray scrolled to Alpha
+    assert w._tree.currentItem() is sidebar_row(w, "Decks", "Alpha")
+
+    click_sidebar_row(w, sidebar_row(w, "Tags", "cooking"))
+    w.highlight_deck(beta)  # the filtered page reports its first section
+    assert [r.text(0) for r in w._tree.selectedItems()] == ["cooking"]
+
+    click_sidebar_row(w, sidebar_row(w, "Decks", "Alpha"))
+    w.highlight_deck(beta)
+    assert [r.text(0) for r in w._tree.selectedItems()] == ["Beta"]

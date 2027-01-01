@@ -85,6 +85,7 @@ def build_deck_panel(widget) -> QWidget:
     widget._deck_tree.deck_selected.connect(widget._on_tree_deck_selected)
     widget._deck_tree.subdeck_created.connect(widget._refresh_current_deck)
     widget._deck_tree.cards_dropped.connect(widget._on_sidebar_drop)
+    widget._deck_tree.search_requested.connect(widget.set_search_query)
     left_layout.addWidget(widget._deck_tree, 1)
     return left_panel
 
