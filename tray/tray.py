@@ -359,4 +359,5 @@ class CardTray(
         "move_cards": CardCommandsMixin._on_move_cards,
         "delete_card": CardCommandsMixin._on_delete_card,
         "bulk": CardCommandsMixin._on_bulk_action,
+        "select_notes": CardCommandsMixin._on_select_notes,
     }

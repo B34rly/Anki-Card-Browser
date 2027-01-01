@@ -109,6 +109,7 @@ unit-test directly.
   maps, keyed by card id or by deck id respectively (membership diffing walks the
   indexed `cards.did` column via the latter, so it's far cheaper than looking the
   same cards up by id).
+- `get_sibling_cards(col, card_ids)` — every card of those cards' notes.
 - `get_note_cards(col, note_ids)` — nid → [cids] (one chunked query, not one call
   per note); used to resolve which rendered units a note-level edit touched.
 - `search_cards_by_content` / `search_cards_with_anki_query` / `filter_cards_by_tag`
@@ -580,8 +581,10 @@ one script (see `assets.py` above):
   refreshes keep working; dragging a selected unit drags the whole selection (see
   *Multiselect*); external drags are refused so a drop can never navigate the page.
 - **`70_select.js`** — multiselect: `toggleSelect`, `_selectRangeTo` (shift-click
-  range) and `selectAll` (both from the unit order), `clearSelection`, `updateSelectionBar`, `selectionAction` (sends
-  `bulk:<action>:<ids>`). See *Multiselect*.
+  range) and `selectAll` (both from the unit order), `invertSelection`,
+  `selectNotes` (sends `select_notes:<ids>`; Python answers with
+  `selectUnits`), `clearSelection`, `updateSelectionBar`, `selectionAction`
+  (sends `bulk:<action>:<ids>`). See *Multiselect*.
 - **`75_keyboard.js`** — the single place every keyboard binding lives: one
   document-level keydown listener dispatches through a declarative `KEYMAP`
   (each binding names its contexts — typing/help/overlay/grid); owns the grid
@@ -703,7 +706,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
   `replaceCard`, `replaceGroup`, `replaceSection`, `removeCard`, `removeGroup`,
   `moveUnit`, `updateHeaderCounts`, `setEditMode`, `scrollToSection`,
   `restoreScroll`, `showCardDetail`, `closeOverlay`, `clearSelection`,
-  `showToast`, `setDensity`, `mountSection`, `focusDetailFields`,
+  `showToast`, `selectUnits`, `setDensity`, `mountSection`, `focusDetailFields`,
   `toggleKbHelp`.
 - View state set before the first render (`edit_mode`, `set_density`) is not
   evaled: the webview then holds a blank document without the tray's script,
@@ -730,6 +733,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `detail_closed` | `1` | JS closed the overlay — stop pushing detail refreshes |
 | `save_note` | `<json {nid, unit, fields}>` | Inline editor Save: validates the field count against the note's current notetype, then runs `update_note` as an op; success toasts "Saved" and swaps back to the read view |
 | `move_cards` | `deck_id:cids` | Drag-and-drop: moves the unit(s) to the deck (group leads expand to their members; dragging a selected unit moves the whole selection) — see *Drag & Drop* |
+| `select_notes` | lead cids | Selection bar "Select notes": answers with `selectUnits(ids)`, every card of the selected units' notes; the page adds the ones that are its visible units |
 | `bulk` | `action:lead cids` | Multiselect bar / keyboard: applies *action* (incl. `find_replace`, `change_notetype`) to the selection (leads expand to group members) — see *Multiselect* |
 | `review_due_deck` | deck_id | Opens Anki's reviewer for that deck |
 | `force_review_deck` | deck_id | Confirms, sets all cards due today, starts review |
@@ -894,15 +898,22 @@ Cmd+A** (`selectAll()`, `web/js/70_select.js`) selects every *visible*
 unit — not-yet-loaded lazy placeholders included, but skipping units inside a
 collapsed section (`.deck-body.collapsed`) so the selection matches what the
 user can see — and is ignored while the overlay is open or a form control is
-focused. Ranges and select-all take their ids from the unit order (see *Unit
+focused. **Ctrl/Cmd+Alt+S** or the bar's "Invert selection"
+(`invertSelection()`) swaps selected and unselected over the same visible
+units. The bar's "Select notes" (`selectNotes()`) adds the other cards of the
+selected cards' notes: the page cannot tell which cards share a note, so it
+asks Python (`select_notes`), which answers with all of those notes' cards,
+and `selectUnits()` keeps the ones that are visible units here. Ranges,
+select-all and these two take their ids from the unit order (see *Unit
 order*) and then mark whichever of those units have a node. Selection ids are
 unit ids (a node's `data-cid`, `data-group-lead`, or `data-lazy`), tracked
 client-side in `web/js/70_select.js`.
 
 A fixed bottom bar (`rendering.build_selection_bar()`, injected once per page by
 `tray/render.py::_render_page`) shows the selection count and buttons for flag
-(0–7), suspend, unsuspend, bury, change-deck, add-tag, and delete, plus a close
-button. Every button calls `selectionAction()`, which sends
+(0–7), suspend, unsuspend, bury, change-deck, add-tag, and delete, then the
+buttons that change the selection itself: invert, select notes, and close.
+Every action button calls `selectionAction()`, which sends
 `pycmd('bulk:<action>:<lead cids>')` — the selected units' own ids, not their
 expanded members. The bar is never wider than the window: its buttons wrap
 onto further rows. While it is open, `body.selection-open` adds bottom padding

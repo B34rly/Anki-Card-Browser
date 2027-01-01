@@ -149,6 +149,11 @@ var KEYMAP = [
      prevent: true,
      run: function() { selectAll(); }},
 
+    {hint: 'Ctrl+Alt+S', desc: 'Invert selection', ctx: ['grid'], edit: true,
+     match: function(e) { return _ctrlAlt(e, 's'); },
+     prevent: true,
+     run: function() { invertSelection(); }},
+
     {hint: 'S · B', desc: 'Suspend · bury (toggles)', ctx: ['grid'], edit: true,
      match: function(e) { return _plain(e, ['s', 'b']); },
      run: function(e) { _kbBulk(e.key.toLowerCase() === 's' ? 'suspend' : 'bury'); }},
