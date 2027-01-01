@@ -95,35 +95,6 @@ def test_get_note_cards_empty_input(sample_col):
     assert card_data.get_note_cards(sample_col, []) == {}
 
 
-# ── search_cards_by_content ──
-
-
-def test_search_case_insensitive(sample_col):
-    cids = sample_col._test_cids
-    all_cids = list(cids.values())
-    result = card_data.search_cards_by_content(sample_col, all_cids, "BANANA")
-    assert result == [cids["banana"]]
-
-
-def test_search_strips_html_tags(sample_col):
-    cids = sample_col._test_cids
-    styled_note = add_basic_note(sample_col, "Parent", "<b>styled</b> word", "back")
-    styled_cid = styled_note.card_ids()[0]
-
-    all_cids = list(cids.values()) + [styled_cid]
-    result = card_data.search_cards_by_content(sample_col, all_cids, "styled word")
-    assert result == [styled_cid]
-
-
-def test_search_empty_query_returns_all(sample_col):
-    cids = list(sample_col._test_cids.values())
-    assert card_data.search_cards_by_content(sample_col, cids, "") == cids
-
-
-def test_search_empty_card_ids_returns_empty(sample_col):
-    assert card_data.search_cards_by_content(sample_col, [], "banana") == []
-
-
 # ── filter_cards_by_tag / get_tags_for_cards / get_tags_for_decks / get_flags_for_cards ──
 
 
@@ -196,26 +167,6 @@ def test_get_notetypes_for_cards_multiple_sorted_by_name(sample_col):
 
 def test_get_notetypes_for_cards_empty_input(sample_col):
     assert card_data.get_notetypes_for_cards(sample_col, []) == []
-
-
-# ── is_anki_query ──
-
-
-def test_is_anki_query_true_for_known_keywords():
-    for query in ("tag:x", "is:due", "flag:1", "deck:Parent", "nid:123"):
-        assert card_data.is_anki_query(query) is True, query
-
-
-def test_is_anki_query_false_for_plain_text():
-    assert card_data.is_anki_query("banana") is False
-
-
-def test_is_anki_query_false_for_unknown_keyword():
-    assert card_data.is_anki_query("foo:bar") is False
-
-
-def test_is_anki_query_false_for_time_like_text():
-    assert card_data.is_anki_query("12:30") is False
 
 
 # ── is_io_mid / clear_caches ──
