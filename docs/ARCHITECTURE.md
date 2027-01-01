@@ -270,7 +270,9 @@ card drops to the section that owns the row.
   onto its section row; `row_drop_section()` asks the sections which of them,
   if any, takes the drop. The dragged row is the one selected when the drag
   starts (`startDrag`), not the current row at the drop, which the deck
-  highlight can change in between. It is never moved by Qt: the drop
+  highlight can change in between; if the rows are rebuilt while the drag is
+  under way, that row is gone and the drag is offered no drop. It is never
+  moved by Qt: the drop
   starts an operation on the collection and the tree is rebuilt from the
   result. No other row can be dragged (`rows.not_draggable`).
 - The context menu goes to the one section that owns the row. A deck menu
@@ -335,9 +337,13 @@ costs a scan of its notes, 0.66 s at 35,000 cards).
 tree: it scrolls while the drag is held within the view's auto-scroll margin
 of the top or bottom edge, and opens a closed row the drag rests on for 600 ms
 (Anki's delay). Qt's views do both in their own `dragMoveEvent`, which the
-tree does not call because that path is Qt moving rows itself. A row opened
-this way is opened as if by the user: a tag's children are read, a deck's
-expansion is saved. It stops when the drag ends or leaves the tree.
+tree does not call because that path is Qt moving rows itself. Only a row
+the dragged row could be dropped on is opened (the tree's `may_open`
+answer, from `row_drop_section`), so a tag drag does not read the Flags or
+Note Types section. The rest is timed anew when scrolling brings another row
+under a drag that is held still. A row opened this way is opened as if by
+the user: a tag's children are read, a deck's expansion is saved. It stops
+when the drag ends or leaves the tree.
 
 **`tag_ops.py`** — the three tag mutations (`col.tags.rename`, `remove`,
 `reparent`), each a `CollectionOp`, so each is one undo step and the refresh

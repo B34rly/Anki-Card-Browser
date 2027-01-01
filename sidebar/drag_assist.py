@@ -6,6 +6,8 @@ and here a drop starts an operation on the collection instead.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from aqt.qt import (
     QModelIndex,
     QPersistentModelIndex,
@@ -22,10 +24,12 @@ _SCROLL_INTERVAL_MS = 50
 
 class DragAssist:
     """Told where a drag over *tree* is; scrolls while it is held at the top
-    or bottom edge, and opens a closed row it rests on."""
+    or bottom edge, and opens a closed row it rests on if *may_open* says so
+    for that row (the rows the drag could be dropped on)."""
 
-    def __init__(self, tree: QTreeWidget):
+    def __init__(self, tree: QTreeWidget, may_open: Callable[[QTreeWidgetItem], bool]):
         self._tree = tree
+        self._may_open = may_open
         self._pos = QPoint()
         # A persistent index, not the item: the rows can be rebuilt while a
         # drag is under way.
@@ -45,7 +49,11 @@ class DragAssist:
             self._scroll_timer.stop()
         elif not self._scroll_timer.isActive():
             self._scroll_timer.start()
-        index = self._tree.indexAt(pos)
+        self._rest()
+
+    def _rest(self) -> None:
+        """Time the rest anew if the row under the drag is another one."""
+        index = self._tree.indexAt(self._pos)
         if index != QModelIndex(self._resting_on):
             self._resting_on = QPersistentModelIndex(index)
             self._open_timer.start()
@@ -68,10 +76,11 @@ class DragAssist:
     def _scroll(self) -> None:
         bar = self._tree.verticalScrollBar()
         bar.setValue(bar.value() + self._scroll_step() * bar.singleStep())
+        self._rest()  # the rows moved under a drag that did not
 
     def _open(self) -> None:
         item = self._tree.itemFromIndex(QModelIndex(self._resting_on))
-        if item is None or item.isExpanded():
+        if item is None or item.isExpanded() or not self._may_open(item):
             return
         can_open = item.childCount() > 0 or (
             item.childIndicatorPolicy()

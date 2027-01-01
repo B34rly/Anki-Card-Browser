@@ -832,29 +832,140 @@ def test_the_tree_stops_scrolling_when_a_drag_ends_at_its_edge(qapp, fake_mw):
     assert bar.value() == at_the_end
 
 
-def test_a_dragged_row_held_over_a_closed_row_opens_it(qapp, fake_mw):
+def _wait_until(condition, timeout_s: float = 10.0) -> bool:
+    """Run the event loop until *condition* holds; False if it never does."""
+    import time
+
     from PyQt6.QtTest import QTest
 
-    col = fake_mw.col
+    deadline = time.monotonic() + timeout_s
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        QTest.qWait(5)
+    return True
+
+
+def _rest_tree(fake_mw, monkeypatch, delay_ms: int):
+    """An edit-mode tree whose rows open after a drag rests *delay_ms* on them."""
+    monkeypatch.setattr(addon_module("sidebar.drag_assist"), "_OPEN_DELAY_MS", delay_ms)
     w = _edit_tree(fake_mw)
-    tree = w._tree
     sidebar_row(w, "Tags").setExpanded(True)
+    return w
+
+
+def _drag_to(w, item) -> None:
+    tree = w._tree
+    at = tree.visualItemRect(item).center()
+    tree.dragMoveEvent(_FakeDragEvent(None, source=tree, at=at))
+
+
+def test_a_dragged_row_resting_on_a_closed_row_opens_it(qapp, fake_mw, monkeypatch):
+    col = fake_mw.col
+    w = _rest_tree(fake_mw, monkeypatch, delay_ms=1)
     cooking = sidebar_row(w, "Tags", "cooking")
     assert not cooking.isExpanded()
 
-    def hold_over_cooking():
-        at = tree.visualItemRect(cooking).center()
-        tree.dragMoveEvent(_FakeDragEvent(None, source=tree, at=at))
-        QTest.qWait(300)
-        assert not cooking.isExpanded()  # a pass over a row does not open it
-        QTest.qWait(600)
+    def rest_on_cooking():
+        _drag_to(w, cooking)
+        assert _wait_until(cooking.isExpanded)
 
     assert _drag_row(
         w, sidebar_row(w, "Tags", "baking"),
-        lambda: sidebar_row(w, "Tags", "cooking", "veg"), hold_over_cooking,
+        lambda: sidebar_row(w, "Tags", "cooking", "veg"), rest_on_cooking,
     )
-    assert cooking.isExpanded()
     assert _tags_of(col, "banana bread") == ["cooking::veg::baking"]
+
+
+def test_a_dragged_row_passing_over_a_closed_row_does_not_open_it(
+    qapp, fake_mw, monkeypatch
+):
+    from PyQt6.QtTest import QTest
+
+    w = _rest_tree(fake_mw, monkeypatch, delay_ms=60_000)
+    cooking = sidebar_row(w, "Tags", "cooking")
+
+    def pass_over_cooking():
+        _drag_to(w, cooking)
+        QTest.qWait(50)  # the events of a drag that moves on
+
+    _drag_row(w, sidebar_row(w, "Tags", "baking"), sidebar_row(w, "Tags"), pass_over_cooking)
+    assert not cooking.isExpanded()
+
+
+def test_a_dragged_row_opens_only_rows_it_could_be_dropped_on(
+    qapp, fake_mw, monkeypatch
+):
+    """Resting a tag on "Flags" would read that section for nothing."""
+    from PyQt6.QtTest import QTest
+
+    w = _rest_tree(fake_mw, monkeypatch, delay_ms=1)
+    flags = sidebar_row(w, "Flags")
+    cooking = sidebar_row(w, "Tags", "cooking")
+
+    def rest_on_flags_then_cooking():
+        _drag_to(w, flags)
+        QTest.qWait(50)
+        _drag_to(w, cooking)
+        assert _wait_until(cooking.isExpanded)  # the timer does run
+
+    _drag_row(w, sidebar_row(w, "Tags", "baking"), cooking, rest_on_flags_then_cooking)
+    assert not flags.isExpanded()
+
+
+def test_rows_scrolling_past_a_drag_held_at_the_edge_are_not_opened(
+    qapp, fake_mw
+):
+    """Held still at the edge the drag sends no more move events, while the
+    row under it keeps changing: the row it was first over must not open."""
+    from aqt.qt import QPoint
+
+    col = fake_mw.col
+    for i in range(40):
+        add_basic_note(col, "Parent", f"n{i}", "", tags=[f"t{i:02d}::sub"])
+    w = _edit_tree(fake_mw)
+    w.resize(300, 200)
+    tree = w._tree
+    sidebar_row(w, "Tags").setExpanded(True)
+    bar = tree.verticalScrollBar()
+    edge = QPoint(40, tree.viewport().height() - 3)
+    first: list = []
+
+    def hold_still_at_the_bottom_edge():
+        first.append(tree.itemAt(edge))
+        tree.dragMoveEvent(_FakeDragEvent(None, source=tree, at=edge))
+        # Scrolling to the end takes several times the delay to open a row.
+        assert _wait_until(lambda: bar.value() == bar.maximum())
+
+    _drag_row(
+        w, sidebar_row(w, "Tags", "baking"), sidebar_row(w, "Tags"),
+        hold_still_at_the_bottom_edge,
+    )
+    assert tree.itemAt(edge) is not first[0]
+    assert not first[0].isExpanded()
+
+
+def test_a_dragged_row_whose_tree_was_rebuilt_under_it_is_dropped_nowhere(
+    qapp, fake_mw
+):
+    """An operation finishing while a drag is under way rebuilds the rows;
+    the row being dragged is then gone."""
+    import gc
+
+    col = fake_mw.col
+    w = _edit_tree(fake_mw)
+    sidebar_row(w, "Tags").setExpanded(True)
+    sidebar_row(w, "Tags", "cooking").setExpanded(True)
+
+    def rebuild():
+        w.refresh_tags()
+        gc.collect()
+
+    assert not _drag_row(
+        w, sidebar_row(w, "Tags", "cooking", "veg"),
+        lambda: sidebar_row(w, "Tags", "baking"), rebuild,
+    )
+    assert _tags_of(col, "leek") == ["cooking::veg"]
 
 
 def test_a_tag_is_not_offered_a_drop_where_moving_it_makes_no_sense(qapp, fake_mw):

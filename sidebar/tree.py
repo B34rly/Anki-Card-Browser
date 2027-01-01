@@ -18,6 +18,7 @@ from aqt.qt import (
     QTreeWidgetItem,
     Qt,
     pyqtSignal,
+    sip,
 )
 
 from ..core.search import Join
@@ -56,7 +57,7 @@ class _DropTreeWidget(QTreeWidget):
         super().__init__()
         self._owner = owner
         self._drag_source: QTreeWidgetItem | None = None
-        self._drag_assist = DragAssist(self)
+        self._drag_assist = DragAssist(self, self._takes_dragged_row)
         self.setAcceptDrops(True)
 
     def startDrag(self, supported_actions):
@@ -73,7 +74,23 @@ class _DropTreeWidget(QTreeWidget):
         """The row of this tree being dragged, or None for any other drag."""
         if not self._owner.edit_mode or evt.source() is not self:
             return None
-        return self._drag_source
+        return self._live_drag_source()
+
+    def _live_drag_source(self) -> QTreeWidgetItem | None:
+        """The row the drag started on, while it is still a row of the tree.
+
+        The rows can be rebuilt while a drag is under way (an operation
+        finishing); the dragged row is then freed or out of the tree.
+        """
+        row = self._drag_source
+        if row is None or sip.isdeleted(row) or row.treeWidget() is not self:
+            return None
+        return row
+
+    def _takes_dragged_row(self, item: QTreeWidgetItem) -> bool:
+        """True if the row being dragged could be dropped on *item*."""
+        row = self._live_drag_source()
+        return row is not None and self._owner.row_drop_section(row, item) is not None
 
     def _drag_cids(self, evt) -> str | None:
         """The dragged cid list, or None when this drop must be refused."""
