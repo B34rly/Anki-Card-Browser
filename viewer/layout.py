@@ -29,7 +29,7 @@ from .style import _SVG_DUPLICATES, _svg_icon
 
 
 def build_deck_panel(widget) -> QWidget:
-    """Left panel: deck dropdown, name filter + mode/refresh/undo/duplicates
+    """Left panel: deck dropdown, sidebar filter + mode/refresh/undo/duplicates
     buttons, and the sidebar tree."""
     left_panel = QWidget()
     left_panel.setMinimumWidth(180)
@@ -48,13 +48,20 @@ def build_deck_panel(widget) -> QWidget:
     search_row.setContentsMargins(0, 0, 0, 0)
     search_row.setSpacing(4)
     widget._search = QLineEdit()
-    widget._search.setPlaceholderText("Filter deck names…")
+    widget._search.setPlaceholderText("Filter the sidebar…")
     widget._search.setToolTip(
-        "Filters the deck tree by name. To search card content, use the "
-        "search box above the grid (Ctrl+F)."
+        "Shows only the sidebar rows whose name contains this text: decks, "
+        "tags, flags, note types, saved searches. To search card content, "
+        "use the search box above the grid (Ctrl+F)."
     )
     widget._search.setClearButtonEnabled(True)
-    widget._search.textChanged.connect(widget._on_search_changed)
+    # Filtering reads every tag name: once per pause in typing, not per key.
+    widget._sidebar_filter_timer = QTimer()
+    widget._sidebar_filter_timer.setSingleShot(True)
+    widget._sidebar_filter_timer.setInterval(200)
+    widget._sidebar_filter_timer.timeout.connect(widget._filter_sidebar)
+    widget._search.textChanged.connect(lambda: widget._sidebar_filter_timer.start())
+    widget._search.returnPressed.connect(widget._filter_sidebar)
     search_row.addWidget(widget._search, 1)
     widget._mode_btn = QToolButton()
     widget._mode_btn.setCheckable(True)
