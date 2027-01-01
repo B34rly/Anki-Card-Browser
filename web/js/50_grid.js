@@ -1,4 +1,6 @@
-/* ── Grid layout: measure cards and set row/column spans ── */
+/* ── Grid layout: measure cards and set row/column spans ──
+   Every .card-chunk is a grid of its own; the functions here take one chunk
+   and never touch another. */
 var _gridRowH = 10;   /* matches grid-auto-rows */
 var _gridGap  = 14;   /* matches gap */
 var _gridColSpan2 = 400;  /* height threshold for 2-column span */
@@ -6,7 +8,6 @@ var _gridColSpan3 = 700;  /* height threshold for 3-column span */
 var _gridShrinkMin = 0.25; /* card must shrink ≥25% to keep wider span */
 
 function layoutGrid(container) {
-    if (!container) return;
     var cards = container.querySelectorAll('.card-frame, .note-group, .card-placeholder');
 
     /* ── Pass 1: reset to 1-col, measure natural heights ── */
@@ -67,12 +68,11 @@ function layoutGrid(container) {
 }
 
 function layoutAllGrids() {
-    document.querySelectorAll('.deck-cards').forEach(layoutGrid);
+    document.querySelectorAll('.card-chunk').forEach(layoutGrid);
 }
 
 /* Run layout after images load (they change card height) */
 function layoutGridOnImages(container) {
-    if (!container) return;
     var imgs = container.querySelectorAll('img');
     if (imgs.length === 0) return;
     var remaining = imgs.length;
@@ -87,9 +87,14 @@ function layoutGridOnImages(container) {
     if (remaining <= 0) return; /* all already loaded */
 }
 
+function relayoutChunk(chunk) {
+    layoutGrid(chunk);
+    layoutGridOnImages(chunk);
+}
+
 /* Initial layout + resize handler */
 layoutAllGrids();
-document.querySelectorAll('.deck-cards').forEach(layoutGridOnImages);
+document.querySelectorAll('.card-chunk').forEach(layoutGridOnImages);
 var _resizeTimer = null;
 window.addEventListener('resize', function() {
     clearTimeout(_resizeTimer);

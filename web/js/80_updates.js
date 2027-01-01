@@ -17,10 +17,7 @@ function replaceSection(deckId, html) {
         _lazyObserver.observe(el);
     });
     /* Re-layout grids inside the new section */
-    neo.querySelectorAll('.deck-cards').forEach(function(c) {
-        layoutGrid(c);
-        layoutGridOnImages(c);
-    });
+    neo.querySelectorAll('.card-chunk').forEach(relayoutChunk);
     /* The rebuilt HTML comes from Python, which knows nothing of the live
        selection — re-mark the selected units it contains. */
     _reapplySelection(neo);
@@ -58,7 +55,7 @@ function _swapUnit(old, id, html) {
     tmp.innerHTML = html.trim();
     var neo = tmp.firstElementChild;
     if (!neo) return;
-    var container = old.closest('.deck-cards');
+    var chunk = old.closest('.card-chunk');
     old.parentNode.replaceChild(neo, old);
     /* A replaced unit keeps its selection (targeted refreshes must not
        silently shrink the user's selection). */
@@ -67,13 +64,14 @@ function _swapUnit(old, id, html) {
     }
     highlightMatches(neo);
     _reapplyKbFocus(neo);
-    if (container) {
-        layoutGrid(container);
-        layoutGridOnImages(container);
-    }
+    if (chunk) relayoutChunk(chunk);
 }
 function _removeUnit(el, id) {
-    if (el) el.remove();
+    if (el) {
+        var chunk = el.closest('.card-chunk');
+        el.remove();
+        if (chunk) dropEmptyChunk(chunk);
+    }
     /* Purge the vanished unit from the selection, or the bar keeps a wrong
        count, plain clicks stay in toggle mode, and a later drag would move
        a card that is no longer on the page. */
@@ -99,19 +97,12 @@ function moveUnit(id, kind, targetDid, afterIds) {
     var sec = document.querySelector('[data-deck-id="' + targetDid + '"]');
     var target = sec ? sec.querySelector(':scope > .deck-body > .deck-cards') : null;
     if (!el || !target) return;  /* converges via the next targeted refresh */
-    var source = el.closest('.deck-cards');
     var anchor = null;
     for (var i = 0; i < afterIds.length && !anchor; i++) {
         var cand = _cardEl(afterIds[i]) || _groupEl(afterIds[i]);
-        if (cand && cand.parentNode === target) anchor = cand;
+        if (cand && cand.parentNode.parentNode === target) anchor = cand;
     }
-    target.insertBefore(el, anchor);
-    layoutGrid(target);
-    layoutGridOnImages(target);
-    if (source && source !== target) {
-        layoutGrid(source);
-        layoutGridOnImages(source);
-    }
+    placeUnit(target, el, anchor);
 }
 
 /* ── Scroll position reporting + restore across full re-renders ──

@@ -214,7 +214,8 @@ class RenderMixin:
             f"{build_selection_bar()}"
             f"<script>var _initialEditMode = {mode_js};"
             f" var _searchTerm = {json.dumps(term)};"
-            f" var _initialDensity = {json.dumps(self._density)};</script>"
+            f" var _initialDensity = {json.dumps(self._density)};"
+            f" var _chunkUnits = {builder_mod.CHUNK_UNITS};</script>"
             f"<script>{tray_js()}</script>",
             context=self,
         )
