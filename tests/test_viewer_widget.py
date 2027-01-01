@@ -102,7 +102,7 @@ def test_clicking_a_sidebar_tag_applies_its_search_without_the_debounce(
 
     add_basic_note(fake_mw.col, "Parent", "lemon", "", tags=["cooking::fruit"])
     widget._refresh_current_deck()
-    tree = widget._deck_tree
+    tree = widget._sidebar
     sidebar_row(tree, "Tags").setExpanded(True)
     sidebar_row(tree, "Tags", "cooking").setExpanded(True)
     click_sidebar_row(tree, sidebar_row(tree, "Tags", "cooking", "fruit"))
@@ -115,7 +115,7 @@ def test_clicking_a_sidebar_tag_applies_its_search_without_the_debounce(
 def test_a_tag_added_in_the_tray_appears_in_the_open_tags_section(widget, fake_mw):
     from conftest import sidebar_labels, sidebar_row
 
-    tree = widget._deck_tree
+    tree = widget._sidebar
     sidebar_row(tree, "Tags").setExpanded(True)
     assert sidebar_labels(sidebar_row(tree, "Tags")) == ["Untagged", "baking"]
 
@@ -292,7 +292,7 @@ def test_sidebar_drop_moves_cards(widget, fake_mw):
     col = fake_mw.col
     cid = col._test_cids["apple"]
     beta_did = col.decks.id_for_name("Parent::Beta")
-    widget._deck_tree.cards_dropped.emit(beta_did, str(cid))
+    widget._sidebar.cards_dropped.emit(beta_did, str(cid))
     assert col.get_card(CardId(cid)).did == beta_did
 
 

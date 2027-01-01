@@ -54,10 +54,10 @@ Responsibilities*.
   `card_sheets.py` (card sides and the notetype stylesheets they share). Import the
   package (`from ..rendering import …`), not the submodules directly.
 - **`decks/`** — the deck side: `data.py` (pure queries), `ops.py` (prompt-driven
-  mutations shared by the sidebar and the tray's header menus), `sidebar.py`
-  (the `DeckTree` widget: the sidebar tree and its Decks section).
-- **`sidebar/`** — the sidebar tree's other sections: `tags.py` (the Tags
-  section, built as it is expanded).
+  mutations shared by the sidebar and the tray's header menus).
+- **`sidebar/`** — the sidebar: `tree.py` (the `SidebarTree` widget, which
+  places the sections and routes events), `decks.py` (the Decks section),
+  `tags.py` (the Tags section, built as it is expanded).
 - **`tray/`** — the card tray webview and the Python↔JS bridge. `tray.py` owns
   the widget, the refresh pipeline and bridge dispatch; its mixins each hold
   one concern: `render.py` / `refresh.py` (full renders vs. targeted updates),
@@ -106,7 +106,8 @@ Responsibilities*.
 | Change how toolbar filters, search or sort behave | `viewer/filtering.py`          |
 | Change the window / embedded hosts     | `viewer/hosts.py`                   |
 | Change the advanced filter panel       | `viewer/filter_bar.py`              |
-| Change the sidebar tree or its Decks section | `decks/sidebar.py`            |
+| Change the sidebar tree (look, signals, drops) | `sidebar/tree.py`           |
+| Change the sidebar's Decks section     | `sidebar/decks.py`                  |
 | Change the sidebar's Tags section      | `sidebar/tags.py`, `core/tag_tree.py` |
 | Change deck data queries               | `decks/data.py`                     |
 | Change deck add/rename/delete dialogs  | `decks/ops.py`                      |

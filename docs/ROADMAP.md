@@ -55,7 +55,7 @@ UX, UI, code risks, and structural improvements. Effort tags: [S]mall (≤½ day
   (respects filters); placeholders participate in selection too. Units inside
   collapsed sections are skipped (owner request, same day).
 - **Drag onto the sidebar** [M] — the HTML5 drag is a native Qt drag carrying
-  `text/plain` cids, so `DeckTree` can accept drops directly
+  `text/plain` cids, so the sidebar tree can accept drops directly
   (`dragEnterEvent`/`dropEvent` on the QTreeWidget → the existing
   `move_cards` path). This was earlier ruled convoluted, but the drag-source
   work made it cheap. The sidebar is the *natural* drop target for cross-tree
