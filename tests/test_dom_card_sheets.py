@@ -304,16 +304,16 @@ def test_changed_stylesheet_replaces_the_one_on_the_page(
         page.close()
 
 
-def test_look_of_clashing_notetypes_does_not_depend_on_fill_order(
+def test_clashing_notetypes_each_keep_their_own_look(
     qapp, col, fake_webview_cls, monkeypatch
 ):
-    """Card stylesheets are not scoped to their notetype, so two that style
-    one selector differently cannot both win. Which one does must not change
-    with the order their cards happened to be filled in."""
+    """Two notetypes that style one selector differently each keep their own
+    colour, whichever of them had its cards filled first."""
     older = add_notetype(col, "Older", f".hue {{ color: {RED}; }}", "hue")
     newer = add_notetype(col, "Newer", f".hue {{ color: {BLUE}; }}", "hue")
-    add_note(col, older, "first")
-    add_note(col, newer, "second")
+    for i in range(3):
+        add_note(col, older, f"older {i}")
+        add_note(col, newer, f"newer {i}")
     install_fake_mw(col, monkeypatch)
     tray = make_tray(fake_webview_cls, monkeypatch)
     tray.set_deck_tree(deck_node(col, "Styled"), "Styled")
@@ -325,18 +325,19 @@ def test_look_of_clashing_notetypes_does_not_depend_on_fill_order(
             try:
                 page.wait_loaded()
                 page.pump_bridge(tray)
-                texts = page.run_js(
+                seen.append(page.run_js(
                     "Array.from(document.querySelectorAll('.card-content .hue'))"
-                    ".map(function(el) { return el.textContent; })"
-                )
-                seen.append((texts, set(colors(page, ".card-content .hue"))))
+                    ".map(function(el) {"
+                    " return [el.textContent.split(' ')[0], getComputedStyle(el).color];"
+                    "})"
+                ))
             finally:
                 page.close()
     finally:
         tray.cleanup()
-    (forward, forward_colors), (backward, backward_colors) = seen
+    forward, backward = seen
     assert forward == list(reversed(backward))  # the fill order did flip
-    assert forward_colors == backward_colors
+    assert sorted(forward) == [["newer", BLUE]] * 3 + [["older", RED]] * 3
 
 
 def test_hostile_notetype_css_cannot_leave_its_style_element(
