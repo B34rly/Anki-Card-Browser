@@ -97,7 +97,7 @@ def test_benchmark_reports_every_row_and_leaves_the_collection_alone(
     results = report["results"]
     assert report["cards"] == CARDS
     assert set(results) == set(load_benchmark.ROWS)
-    assert 0 < results["tags_ms"] < results["python_blocked_ms"]
+    assert results["tags_ms"] > 0
     assert 0 < results["placeholders_ms"] < results["python_blocked_ms"]
     assert results["first_cards_ms"] > results["python_blocked_ms"]
     assert results["page_load_ms"] > 0

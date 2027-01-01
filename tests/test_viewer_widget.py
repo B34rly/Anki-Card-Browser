@@ -104,6 +104,7 @@ def test_tag_pill_request_sets_combo_and_filters(widget, fake_mw):
 
 
 def test_filter_chips_show_and_clear(widget, fake_mw):
+    _open_tag_filter(widget)
     idx = widget._tag_combo.findData("baking")
     assert idx > 0, "sample tag should be in the dropdown"
     widget._tag_combo.setCurrentIndex(idx)  # → _apply_filters → chips
