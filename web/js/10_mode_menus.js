@@ -29,6 +29,7 @@ _applyDensity(typeof _initialDensity === 'undefined' ? '' : _initialDensity);
 function closeAllCardMenus() {
     document.querySelectorAll('.card-menu.open').forEach(function(m) {
         m.classList.remove('open', 'flip-up');
+        m.style.top = '';
     });
     document.querySelectorAll('.card-frame.menu-open').forEach(function(f) {
         f.classList.remove('menu-open');
@@ -51,10 +52,22 @@ function toggleMenu(e, id) {
         if (f.classList && f.classList.contains('card-frame')) f.classList.add('menu-open');
         f = f.parentElement;
     }
-    /* Flip above the button if the menu would overflow the viewport bottom. */
-    if (menu.getBoundingClientRect().bottom > window.innerHeight - 6) {
-        menu.classList.add('flip-up');
-    }
+    _placeCardMenu(menu);
+}
+/* An open menu hangs below its button. Where that would cross the window's
+   bottom edge it goes above the button instead; where it fits on neither
+   side it stays below, moved up until it ends at the bottom edge. Its
+   max-height (tray.css) keeps it shorter than the window, so its top is then
+   on screen too, and a menu that tall scrolls inside. */
+var _MENU_EDGE_GAP = 6;
+function _placeCardMenu(menu) {
+    var bottomEdge = window.innerHeight - _MENU_EDGE_GAP;
+    if (menu.getBoundingClientRect().bottom <= bottomEdge) return;
+    menu.classList.add('flip-up');
+    if (menu.getBoundingClientRect().top >= _MENU_EDGE_GAP) return;
+    menu.classList.remove('flip-up');
+    var over = menu.getBoundingClientRect().bottom - bottomEdge;
+    menu.style.top = (menu.offsetTop - over) + 'px';
 }
 document.addEventListener('click', function() { closeAllCardMenus(); });
 function cardAction(e, action, cid) {
