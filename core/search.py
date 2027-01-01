@@ -3,13 +3,15 @@
 Every query the user types is Anki search syntax, parsed and run by the
 collection exactly as Anki's browser would: find_cards runs one within a deck,
 check_search and InvalidSearch report a query Anki rejects in Anki's words,
-and highlight_patterns reads a query's plain-text terms back so the page can
-mark them.
+combine_searches joins a search to the one already there the way Anki's
+sidebar does, and highlight_patterns reads a query's plain-text terms back so
+the page can mark them.
 """
 from __future__ import annotations
 
 import html
 import re
+from enum import Enum
 
 from anki.collection import SearchNode
 from anki.errors import InvalidInput, SearchError
@@ -59,6 +61,42 @@ def find_cards(col, query: str, deck_id: int) -> set[int]:
         nodes.insert(0, SearchNode(deck=col.decks.name(deck_id)))
     try:
         return set(col.find_cards(col.build_search_string(*nodes)))
+    except _REJECTED as err:
+        raise InvalidSearch(err) from err
+
+
+class Join(Enum):
+    """How a search joins the one already there."""
+
+    REPLACE = "replace"      # take its place
+    AND = "AND"              # narrow it
+    OR = "OR"                # widen it
+    SAME_KIND = "same kind"  # take the place of its terms of the same kind
+
+
+def combine_searches(
+    col, current: str, added: str, join: Join, negate: bool = False
+) -> str:
+    """The search that results from joining *added* to *current*.
+
+    Anki's own rules (its sidebar's modifier-clicks): with SAME_KIND a tag
+    term replaces the tag terms of *current*, a deck term its deck terms and
+    so on, and *current* comes back unchanged when it has none of that kind
+    or *added* is negated. With nothing in *current* there is nothing to join
+    to, and the result is *added*.
+
+    Raises InvalidSearch with Anki's message when Anki rejects either one.
+    """
+    node = SearchNode(parsable_text=added)
+    if negate:
+        node = SearchNode(negated=node)
+    try:
+        if join is Join.REPLACE or not current.strip():
+            return col.build_search_string(node)
+        existing = SearchNode(parsable_text=current)
+        if join is Join.SAME_KIND:
+            return col.replace_in_search_node(existing, node)
+        return col.join_searches(existing, node, join.value)
     except _REJECTED as err:
         raise InvalidSearch(err) from err
 

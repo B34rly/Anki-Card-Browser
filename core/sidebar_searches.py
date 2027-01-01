@@ -28,6 +28,11 @@ class SearchRow:
     children: tuple[SearchRow, ...] = ()
 
 
+def deck_search(col, full_name: str) -> str:
+    """The search for the cards of the deck *full_name* and its subdecks."""
+    return col.build_search_string(SearchNode(deck=full_name))
+
+
 def saved_search_rows(saved: dict[str, str]) -> list[SearchRow]:
     """One row per saved search, in the order given."""
     return [SearchRow(name, query) for name, query in saved.items()]

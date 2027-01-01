@@ -112,6 +112,37 @@ def test_clicking_a_sidebar_tag_applies_its_search_without_the_debounce(
     assert not widget._search_timer.isActive()
 
 
+def test_a_modifier_click_with_an_invalid_search_in_the_box_changes_nothing(
+    widget, fake_mw
+):
+    from aqt.qt import Qt
+    from conftest import click_sidebar_row, sidebar_row
+
+    tree = widget._sidebar
+    sidebar_row(tree, "Card State").setExpanded(True)
+    widget.set_search_query("banana")
+    widget._card_search.setText("(banana")
+    widget._apply_filters()  # rejected: the banana results stay
+    page_before = widget.tray._web.page_html
+    evals_before = len(widget.tray._web.evals)
+
+    click_sidebar_row(
+        tree, sidebar_row(tree, "Card State", "New"),
+        Qt.KeyboardModifier.ControlModifier,
+    )
+    assert widget._card_search.text() == "(banana"
+    assert widget.tray._web.page_html == page_before
+    assert widget._match_label.text() == "Invalid search"
+    assert "bracket" in widget._match_label.toolTip()
+    toasts = widget.tray._web.evals[evals_before:]
+    assert any("bracket" in js for js in toasts)
+
+    # A plain click does not need the box's query, so it still works.
+    click_sidebar_row(tree, sidebar_row(tree, "Card State", "New"))
+    assert widget._card_search.text() == "is:new"
+    assert widget._match_label.text() == "3 matches"  # a suspended new card is new
+
+
 def test_a_search_saved_from_the_star_menu_appears_in_the_sidebar(
     widget, fake_mw, monkeypatch
 ):

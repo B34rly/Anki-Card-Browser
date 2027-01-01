@@ -6,6 +6,8 @@ through the tray, so what is asserted is what the user ends up looking at.
 """
 from __future__ import annotations
 
+from aqt.qt import Qt
+
 from conftest import add_basic_note, click_sidebar_row, sidebar_row
 from webview_harness import DomPage
 
@@ -15,10 +17,10 @@ _CARD_CIDS_JS = (
 )
 
 
-def _page_after_click(widget, *row_path):
+def _page_after_click(widget, *row_path, modifiers=None):
     """Click the sidebar row at *row_path*; return (page, handled pycmds)."""
     tree = widget._sidebar
-    click_sidebar_row(tree, sidebar_row(tree, *row_path))
+    click_sidebar_row(tree, sidebar_row(tree, *row_path), modifiers)
     page = DomPage(widget.tray._web.page_html)
     page.wait_loaded()
     return page, page.pump_bridge(widget.tray)
@@ -69,9 +71,9 @@ def test_dom_clicking_untagged_shows_the_cards_without_tags(widget, fake_mw):
 # ── Sections of search rows ──
 
 
-def _cids_after_click(widget, *row_path) -> set[int]:
+def _cids_after_click(widget, *row_path, modifiers=None) -> set[int]:
     sidebar_row(widget._sidebar, row_path[0]).setExpanded(True)
-    page, _handled = _page_after_click(widget, *row_path)
+    page, _handled = _page_after_click(widget, *row_path, modifiers=modifiers)
     try:
         return _shown_cids(page)
     finally:
@@ -130,3 +132,72 @@ def test_dom_clicking_a_note_type_or_its_card_type_shows_its_cards(widget, fake_
     assert _cids_after_click(widget, "Note Types", "Basic", "Card 1") == set(
         col._test_cids.values()
     )
+
+
+# ── Modifier-clicks join the row's search to the one in the box ──
+
+_CTRL = Qt.KeyboardModifier.ControlModifier
+_SHIFT = Qt.KeyboardModifier.ShiftModifier
+_ALT = Qt.KeyboardModifier.AltModifier
+
+
+def _type_search(widget, text: str) -> None:
+    widget._card_search.setText(text)
+    widget._commit_search()  # Enter
+
+
+def test_dom_ctrl_click_narrows_a_typed_search_by_a_fixed_row(widget, fake_mw):
+    cids = fake_mw.col._test_cids
+    _type_search(widget, "tag:baking")
+    shown = _cids_after_click(widget, "Card State", "Suspended", modifiers=_CTRL)
+    assert widget._card_search.text() == "tag:baking is:suspended"
+    assert shown == {cids["date"]}
+
+
+def test_dom_shift_click_widens_a_typed_search_by_a_tag(widget, fake_mw):
+    cids = fake_mw.col._test_cids
+    _type_search(widget, "cherry")
+    shown = _cids_after_click(widget, "Tags", "baking", modifiers=_SHIFT)
+    assert widget._card_search.text() == "cherry OR tag:baking"
+    assert shown == {cids["cherry"], cids["banana"], cids["date"]}
+
+
+def test_dom_alt_click_negates_the_rows_search(widget, fake_mw):
+    cids = fake_mw.col._test_cids
+    _type_search(widget, "cherry")
+    shown = _cids_after_click(widget, "Tags", "baking", modifiers=_ALT)
+    assert widget._card_search.text() == "-tag:baking"  # Alt alone replaces
+    assert shown == {cids["apple"], cids["cherry"], cids["elder"]}
+
+    shown = _cids_after_click(
+        widget, "Card State", "New", modifiers=_CTRL | _ALT
+    )
+    assert widget._card_search.text() == "-tag:baking -is:new"
+    assert shown == {cids["cherry"]}
+
+
+def test_dom_ctrl_shift_click_replaces_the_terms_of_the_same_kind(widget, fake_mw):
+    cids = fake_mw.col._test_cids
+    _type_search(widget, "is:suspended tag:baking")
+    shown = _cids_after_click(
+        widget, "Card State", "Review", modifiers=_CTRL | _SHIFT
+    )
+    assert widget._card_search.text() == "is:review tag:baking"
+    assert shown == {cids["banana"]}
+
+    # A tag row replaces the tag term and leaves the state term.
+    add_basic_note(fake_mw.col, "Parent", "lemon", "", tags=["citrus"])
+    widget._refresh_current_deck()
+    shown = _cids_after_click(widget, "Tags", "citrus", modifiers=_CTRL | _SHIFT)
+    assert widget._card_search.text() == "is:review tag:citrus"
+    assert shown == set()
+
+
+def test_dom_ctrl_click_on_a_deck_row_narrows_the_search_to_that_deck(
+    widget, fake_mw
+):
+    cids = fake_mw.col._test_cids
+    _type_search(widget, "tag:baking")
+    shown = _cids_after_click(widget, "Decks", "Alpha", modifiers=_CTRL)
+    assert widget._card_search.text() == "tag:baking deck:Parent::Alpha"
+    assert shown == {cids["date"]}

@@ -97,3 +97,36 @@ def test_regex_error_is_reported_when_the_search_runs(sample_col):
 ])
 def test_highlight_patterns(col, query, patterns):
     assert search.highlight_patterns(col, query) == patterns
+
+
+# ── combine_searches: joining a search to the current one ──
+
+
+def test_joining_to_an_empty_search_gives_the_added_search(col):
+    Join = search.Join
+    for join in Join:
+        assert search.combine_searches(col, "  ", "tag:a", join) == "tag:a"
+    assert search.combine_searches(col, "", "tag:a", Join.AND, negate=True) == "-tag:a"
+
+
+def test_joins_keep_an_or_in_the_current_search_together(col):
+    assert search.combine_searches(
+        col, "cat or dog", "is:due", search.Join.AND
+    ) == "(cat OR dog) is:due"
+    assert search.combine_searches(
+        col, "cat dog", "note:Basic card:1", search.Join.AND, negate=True
+    ) == "(cat dog) -(note:Basic card:1)"
+
+
+def test_same_kind_leaves_a_search_without_that_kind_as_it_is(col):
+    """Anki's rule: there is nothing to replace, so nothing is added."""
+    assert search.combine_searches(
+        col, "is:due", "tag:a", search.Join.SAME_KIND
+    ) == "is:due"
+
+
+def test_combining_with_a_search_anki_rejects_raises_its_message(col):
+    with pytest.raises(search.InvalidSearch, match="bracket"):
+        search.combine_searches(col, "(cat", "tag:a", search.Join.AND)
+    # Replacing does not read the current search.
+    assert search.combine_searches(col, "(cat", "tag:a", search.Join.REPLACE) == "tag:a"
