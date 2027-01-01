@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
+from conftest import add_basic_note, deck_node, make_tray
 from webview_harness import DomPage
 
 
@@ -242,3 +245,88 @@ def test_dom_mouse_gestures_move_focus_ring(qapp, tray, fake_mw):
         )
     finally:
         page.close()
+
+
+# ── The ring and the page's scroll position ──
+
+
+@pytest.fixture
+def long_page(qapp, fake_mw, fake_webview_cls, monkeypatch):
+    """Deck Long, several windows' height of cards, in edit mode, scrolled so
+    that a card's top bar is on screen and its foot is below the window."""
+    for i in range(40):
+        add_basic_note(fake_mw.col, "Long", f"card {i}", "line<br>" * 6)
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.set_deck_tree(deck_node(fake_mw.col, "Long"), "Long")
+    page = DomPage(tray._web.page_html, width=1000, height=600)
+    page.wait_loaded()
+    page.run_js("setEditMode(true); true")
+    page.pump_bridge(tray)
+    cid = fake_mw.col.find_cards("deck:Long")[20]
+    place = (
+        f"(function() {{ var card = document.getElementById('card-{cid}');"
+        " window.scrollBy(0, card.getBoundingClientRect().top"
+        " - (window.innerHeight - 60)); return true; })()"
+    )
+    page.run_js(place)
+    page.pump_bridge(tray)  # cards filled above the card move it
+    page.run_js(place)
+    page.drain_pycmds()
+    page.cid = cid
+    yield page
+    page.close()
+    tray.cleanup()
+
+
+_GESTURES = {
+    "menu button": "card.querySelector('.card-menu-btn').click()",
+    "click on the card": "card.click()",
+    "ctrl-click on the card": (
+        "card.dispatchEvent(new MouseEvent('click',"
+        " {bubbles: true, ctrlKey: true}))"
+    ),
+}
+
+
+@pytest.mark.parametrize("gesture", list(_GESTURES))
+def test_a_mouse_gesture_on_a_card_partly_off_screen_does_not_move_the_page(
+    long_page, gesture
+):
+    page, cid = long_page, long_page.cid
+    before = page.run_js(
+        f"(function() {{ var card = document.getElementById('card-{cid}');"
+        " var box = card.getBoundingClientRect();"
+        " return {scroll: window.scrollY, top: box.top, bottom: box.bottom,"
+        " window: window.innerHeight}; })()"
+    )
+    assert 0 < before["top"] < before["window"] < before["bottom"]
+
+    page.run_js(
+        f"(function() {{ var card = document.getElementById('card-{cid}');"
+        f" {_GESTURES[gesture]}; return true; }})()"
+    )
+
+    assert page.run_js("window.scrollY") == before["scroll"]
+    # The ring still follows the gesture.
+    assert str(_focus_id(page)) == str(cid)
+    assert page.run_js(
+        f"document.getElementById('card-{cid}').classList.contains('kb-focus')"
+    )
+
+
+def test_an_arrow_key_brings_the_unit_it_moves_to_into_view(long_page):
+    page, cid = long_page, long_page.cid
+    page.run_js(f"document.getElementById('card-{cid}').click(); true")
+    scroll = page.run_js("window.scrollY")
+
+    _press(page, "ArrowDown")
+
+    moved_to = _focus_id(page)
+    assert str(moved_to) != str(cid)
+    box = page.run_js(
+        "(function() { var box = document.querySelector('.kb-focus')"
+        ".getBoundingClientRect();"
+        " return {top: box.top, window: window.innerHeight}; })()"
+    )
+    assert page.run_js("window.scrollY") > scroll
+    assert 0 <= box["top"] < box["window"]
