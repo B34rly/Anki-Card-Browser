@@ -49,9 +49,13 @@ def _open_menu_with_button_at(page, tray, cid: int, fraction: float) -> dict:
     return page.run_js(
         f"(function() {{ var menu = document.getElementById('menu-{cid}');"
         " var box = menu.getBoundingClientRect();"
+        " var button = document.querySelector("
+        f"'#card-{cid} .card-menu-btn').getBoundingClientRect();"
         " return {open: menu.classList.contains('open'), top: box.top,"
         " bottom: box.bottom, window: window.innerHeight,"
-        " contentWidth: menu.scrollWidth, width: menu.clientWidth}; })()"
+        " buttonBottom: button.bottom,"
+        " contentWidth: menu.scrollWidth, width: menu.clientWidth,"
+        " contentHeight: menu.scrollHeight, height: menu.clientHeight}; })()"
     )
 
 
@@ -60,44 +64,59 @@ def _middle_card(fake_mw) -> int:
     return fake_mw.col.find_cards("deck:Menus")[20]
 
 
-_CUT_OFF = pytest.mark.xfail(
-    strict=True,
-    reason="defect 1 of #17: a menu that fits neither below nor above its "
-           "button is opened above it anyway and is cut off at the top",
-)
-
-
-# From a button near the bottom the page first jumps to bring the card's foot
-# into view, and the menu then reaches the top edge to within a few pixels:
-# on or off screen by the height the font gives its rows.
-_CUT_OFF_BY_SOME_FONTS = pytest.mark.xfail(
-    strict=False,
-    reason="defect 1 of #17, as above: cut off by 2 px with CI's font, on "
-           "screen by 1 px with others",
-)
-
-
-@pytest.mark.parametrize("fraction", [
-    0.05,
-    pytest.param(0.25, marks=_CUT_OFF),
-    pytest.param(0.5, marks=_CUT_OFF),
-    pytest.param(0.92, marks=_CUT_OFF_BY_SOME_FONTS),
-])
+@pytest.mark.parametrize("fraction", [0.05, 0.25, 0.5, 0.75, 0.92])
 def test_the_menu_is_on_screen_in_full(page, menu_tray, fake_mw, fraction):
     box = _open_menu_with_button_at(page, menu_tray, _middle_card(fake_mw), fraction)
 
     assert box["open"]
     assert box["top"] >= 0
     assert box["bottom"] <= box["window"]
+    assert box["contentHeight"] <= box["height"]  # nothing to scroll to
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="defect 2 of #17: Anki's `button { margin: 0 4px }` makes the "
-           "menu's full-width entries 8 px wider than the menu",
-)
 def test_the_menu_does_not_scroll_sideways(page, menu_tray, fake_mw):
     box = _open_menu_with_button_at(page, menu_tray, _middle_card(fake_mw), 0.05)
 
     assert box["open"]
     assert box["contentWidth"] <= box["width"]
+
+
+def test_a_menu_opened_again_elsewhere_is_placed_anew(page, menu_tray, fake_mw):
+    cid = _middle_card(fake_mw)
+    _open_menu_with_button_at(page, menu_tray, cid, 0.5)  # moved up to fit
+    page.run_js("closeAllCardMenus(); true")
+
+    box = _open_menu_with_button_at(page, menu_tray, cid, 0.05)
+
+    assert box["top"] >= box["buttonBottom"]  # below its button again
+
+
+def test_in_a_window_shorter_than_the_menu_every_entry_can_be_scrolled_to(
+    qapp, menu_tray, fake_mw
+):
+    page = DomPage(menu_tray._web.page_html, width=1000, height=400)
+    try:
+        page.wait_loaded()
+        page.run_js("setEditMode(true); true")
+        page.pump_bridge(menu_tray)
+        cid = _middle_card(fake_mw)
+        box = _open_menu_with_button_at(page, menu_tray, cid, 0.5)
+        entries = page.run_js(
+            f"(function() {{ var menu = document.getElementById('menu-{cid}');"
+            " var first = menu.querySelector('.flag-swatch');"
+            " var last = menu.querySelector('.card-menu-danger');"
+            " menu.scrollTop = 0;"
+            " var firstTop = first.getBoundingClientRect().top;"
+            " menu.scrollTop = menu.scrollHeight;"
+            " return {firstTop: firstTop, last: last.textContent,"
+            " lastBottom: last.getBoundingClientRect().bottom}; })()"
+        )
+    finally:
+        page.close()
+
+    assert box["top"] >= 0
+    assert box["bottom"] <= box["window"]
+    assert box["contentHeight"] > box["height"]  # the menu scrolls inside
+    assert entries["firstTop"] >= box["top"]
+    assert entries["last"].startswith("Delete card")
+    assert entries["lastBottom"] <= box["bottom"]

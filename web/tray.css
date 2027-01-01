@@ -171,7 +171,9 @@ button:focus-visible {
     padding: 4px 0;
 }
 .card-menu.open { display: block; }
-/* Anchor above the button when there isn't room below. */
+/* Anchor above the button when there isn't room below. With room on neither
+   side the menu stays below and _placeCardMenu (10_mode_menus.js) sets its
+   top so that it ends at the window's bottom edge. */
 .card-menu.flip-up { top: auto; bottom: calc(100% - 28px); }
 /* While a menu is open, stop the frame clipping/scaling it and lift it above
    neighbouring cards (the frame's overflow:hidden would otherwise crop the menu). */
@@ -180,13 +182,19 @@ button:focus-visible {
     transition: none !important;  /* un-scale instantly so menu measurement is accurate */
     z-index: 60;
 }
-.card-menu button {
-    display: block; width: 100%; padding: 7px 14px;
+/* A row of the card menu or of a header's plus menu. It is as wide as the
+   menu leaves it after the row's own side margins: Anki's stylesheet gives
+   every button `margin: 0 4px`, so `width: 100%` would reach 8px past the
+   menu's edge. */
+.card-menu button, .plus-menu button {
+    display: block; width: -webkit-fill-available; padding: 7px 14px;
     border: none; background: none; text-align: left;
     cursor: pointer; font-size: 13px; color: CanvasText;
     transition: background 0.1s ease;
 }
-.card-menu button:hover { background: color-mix(in srgb, CanvasText 8%, Canvas); }
+.card-menu button:hover, .plus-menu button:hover {
+    background: color-mix(in srgb, CanvasText 8%, Canvas);
+}
 
 /* ── Overlay for expanded card ── */
 #overlay {
@@ -495,13 +503,6 @@ body.density-spacious { --grid-gap: 22px; --grid-min-col: 340px; --card-pad: 18p
    so lift that header above sibling headers while open or the menu is painted
    beneath the next header — unclickable over empty decks. */
 .deck-header.plus-open { z-index: 150; }
-.plus-menu button {
-    display: block; width: 100%; padding: 7px 14px;
-    border: none; background: none; text-align: left;
-    cursor: pointer; font-size: 13px; color: CanvasText;
-    transition: background 0.1s ease;
-}
-.plus-menu button:hover { background: color-mix(in srgb, CanvasText 8%, Canvas); }
 .plus-menu-sep {
     border: none; border-top: 1px solid color-mix(in srgb, CanvasText 12%, Canvas);
     margin: 4px 0;
