@@ -245,6 +245,43 @@ def test_chunk_far_from_the_window_interlocks_when_it_comes_near(seam_tray, fake
         assert _intersecting(page) == []
 
 
+@pytest.mark.parametrize("expand", [
+    "toggleSection(%s)",  # a click on the header: the section opens in 0.3 s
+    "expandSectionPath(document.getElementById('body-' + %s))",  # at once
+])
+def test_chunk_changed_in_a_collapsed_section_interlocks_when_it_is_expanded(
+    fake_mw, fake_webview_cls, monkeypatch, expand
+):
+    """A card is removed from a section while it is collapsed, where no chunk
+    is packed around another. Expanded again, the section looks as it does
+    when the card is removed while it is open."""
+    monkeypatch.setattr(builder_mod, "CHUNK_UNITS", CHUNK)
+    col = fake_mw.col
+    for i in range(CARDS):
+        note = col.new_note(col.models.by_name("Basic"))
+        note["Front"], note["Back"] = SHAPES[i % len(SHAPES)], f"back {i}"
+        col.add_note(note, col.decks.id("Top::Seam"))
+    tray = make_tray(fake_webview_cls, monkeypatch)
+    tray.set_deck_tree(deck_node(col, "Top"), "Top")
+    keys = _keys(tray)
+    deck = js_str(str(col.decks.id("Top::Seam")))
+    height = f"document.getElementById('body-' + {deck}).getBoundingClientRect().height"
+    with _open(tray, col) as page, _open(tray, col) as left_open:
+        _fill(tray, [page, left_open], keys)
+        page.run_js(f"toggleSection({deck}); true")
+        spin(600)  # the section closes in 0.3 s
+        assert page.run_js(height) == 0
+        for p in (page, left_open):
+            p.run_js(f"removeCard({js_str(keys[5])}); true")
+        spin(200)
+        page.run_js(expand % deck + "; true")
+        spin(1000)
+        assert page.run_js(height) > 1000
+        assert _intersecting(page) == []
+        assert _boxes(page) == _boxes(left_open)
+    tray.cleanup()
+
+
 def _build_chunks(page, chunks) -> None:
     """Replace the deck's cards by chunks of bare units with given spans:
     (id, rows) or (id, rows, columns) each. They count as measured."""

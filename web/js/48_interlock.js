@@ -46,11 +46,12 @@
    before it, and as long as a chunk was packed anew the one after it is
    compared too. It stops at the first chunk whose predecessor's outline is
    the one it was packed around, at the end of the deck, and at a chunk in
-   a collapsed section or further than _interlockNear from the window, it
-   and the chunk before it, whose holes its cards would go into.
+   a section that shows nothing of it (a collapsed one: a body without
+   height) or further than _interlockNear from the window, it and the chunk
+   before it, whose holes its cards would go into.
    Such a chunk stays as it is, possibly overlapping its predecessor where
-   nobody sees it, until an IntersectionObserver reports it near and the
-   cascade goes on from there. A pass that has run for _interlockBudget ms
+   nobody sees it, until an IntersectionObserver reports it near, or shown
+   by a section that opens, and the cascade goes on from there. A pass that has run for _interlockBudget ms
    hands the rest to the next animation frame.
 
    What may move. A chunk's own change packs the whole chunk anew, as it
@@ -200,11 +201,25 @@ function _interlockRun() {
    it follows: its cards can go anywhere in the box of the chunk before, and
    have to be there before the reader is. */
 function _interlockIsNear(chunk) {
-    if (chunk.closest('.deck-body.collapsed')) return false;
+    if (_interlockIsHidden(chunk)) return false;
     var box = chunk.getBoundingClientRect();
     var lead = chunk.previousElementSibling;
     var top = lead ? Math.min(box.top, lead.getBoundingClientRect().top) : box.top;
     return box.bottom > -_interlockNear && top < window.innerHeight + _interlockNear;
+}
+
+/* Whether *chunk* is in a section that shows nothing of it: one that is
+   collapsed, or inside one. That is read from the section bodies' height and
+   not from their state, which 30_sections.js changes in steps: the observer
+   reports a chunk of a section that opens as soon as the body has a height,
+   once, and the chunk has to count as shown from then on, however the
+   section was opened. */
+function _interlockIsHidden(chunk) {
+    for (var body = chunk.closest('.deck-body'); body;
+            body = body.parentNode.closest('.deck-body')) {
+        if (body.clientHeight === 0) return true;
+    }
+    return false;
 }
 
 /* Pack *chunk* around the outline of the chunk before it, if that is not
@@ -435,7 +450,7 @@ function _interlockHold() {
     for (var i = chunks.length - 1; i >= 0 && !unit; i--) {
         var box = chunks[i].getBoundingClientRect();
         if (box.bottom <= 0 || box.top >= window.innerHeight) continue;
-        if (chunks[i].closest('.deck-body.collapsed')) continue;
+        if (_interlockIsHidden(chunks[i])) continue;
         unit = Array.prototype.find.call(chunks[i].children, function(el) {
             if (!_interlockPlaced.has(el)) return false;
             var b = el.getBoundingClientRect();

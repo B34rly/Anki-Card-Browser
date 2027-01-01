@@ -1466,7 +1466,11 @@ grid back; its header is the contract, this is the overview.
   end of the deck, and at a chunk that is in a collapsed section or further
   than 2000 px from the window together with its predecessor. Such a chunk is
   left stale (it may overlap its predecessor, unseen) until an
-  `IntersectionObserver` with the same margin reports it near. A pass that has
+  `IntersectionObserver` with the same margin reports it near, which it also
+  does for a chunk of a section that opens. Collapsed is read from the
+  height of the section bodies around the chunk, not from `.collapsed`: the
+  class is still there while a section opens, which is when the observer
+  reports its chunks, and it reports them once. A pass that has
   run 50 ms hands the rest to the next animation frame. Following a chunk
   whose units are all measured costs one packing of that chunk.
 - **What may move.** A chunk's own change packs the whole chunk anew, as
