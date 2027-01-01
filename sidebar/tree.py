@@ -2,9 +2,9 @@
 
 SidebarTree owns the tree view, its look and its signals, and places the
 sections in Anki's order. What a section's rows are and what they mean is the
-section's business (decks.DeckSection, tags.TagSection); this module routes
-clicks, expansion, the context menu and card drops to the one that owns the
-row.
+section's business (decks.DeckSection, tags.TagSection, SearchSection); this
+module routes clicks, expansion, the context menu, card drops and drags of
+deck and tag rows to the one that owns the row.
 """
 from __future__ import annotations
 
@@ -302,9 +302,12 @@ class SidebarTree(QWidget):
         if item is None:
             return
         global_pos = self._tree.viewport().mapToGlobal(pos)
-        if self._decks.run_menu(item, self, global_pos):
+        if self.deck_id_of(item) is None:
+            self._tags.run_menu(item, self, global_pos)
+        elif self._decks.run_menu(item, self, global_pos):
+            # The viewer rebuilds the deck rows on this signal, which frees
+            # *item*: nothing may touch it from here on.
             self.subdeck_created.emit()
-        self._tags.run_menu(item, self, global_pos)
 
     def row_drop_section(self, row: QTreeWidgetItem, target: QTreeWidgetItem | None):
         """The section that takes a drop of its *row* on *target*, or None."""

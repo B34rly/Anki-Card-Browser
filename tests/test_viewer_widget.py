@@ -230,6 +230,47 @@ def test_a_deck_moved_in_the_sidebar_is_rebuilt_where_it_now_is(widget, fake_mw)
     assert sidebar_labels(sidebar_row(tree, "Decks", "Alpha")) == ["Beta"]
 
 
+def test_a_nested_deck_renamed_from_its_menu_is_handled_by_the_decks_section_alone(
+    widget, fake_mw, monkeypatch
+):
+    """The rename rebuilds the deck rows, so the clicked row is gone by the
+    time the menu returns: nothing may read it afterwards."""
+    import gc
+    import sys
+
+    from aqt.qt import QInputDialog, QMenu
+    from conftest import sidebar_labels, sidebar_row
+
+    col = fake_mw.col
+    deep_did = col.decks.id("Parent::Alpha::Deep")
+    widget._refresh_current_deck()
+    tree = widget._sidebar
+    tree.edit_mode = True
+    tree.resize(300, 600)
+    tree.show()
+    monkeypatch.setattr(
+        QMenu, "exec",
+        lambda menu, *_a: next(a for a in menu.actions() if a.text().startswith("Rename")),
+    )
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("Deeper", True))
+    )
+    # Qt frees the replaced rows when Python lets go of them; collect at once
+    # so that a later read of the old row fails here as it can in live use.
+    tree.subdeck_created.connect(gc.collect)
+    errors: list = []  # an exception in a Qt slot goes to the hook, not the caller
+    monkeypatch.setattr(sys, "excepthook", lambda *exc: errors.append(exc))
+
+    row = sidebar_row(tree, "Decks", "Alpha", "Deep")
+    at = tree._tree.visualItemRect(row).center()
+    del row
+    tree._tree.customContextMenuRequested.emit(at)
+
+    assert errors == []
+    assert col.decks.name(deep_did) == "Parent::Alpha::Deeper"
+    assert sidebar_labels(sidebar_row(tree, "Decks", "Alpha")) == ["Deeper"]
+
+
 def test_a_search_saved_from_the_star_menu_appears_in_the_sidebar(
     widget, fake_mw, monkeypatch
 ):
