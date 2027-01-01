@@ -199,6 +199,9 @@ function focusDetailFields(e) {
 
 function closeOverlay() {
     const overlay = document.getElementById('overlay');
+    /* Not open, or closing already: a second timer would outlive the first
+       one's bookkeeping and hide an overlay opened before it fires. */
+    if (!overlay.classList.contains('open') || _overlayCloseTimer) return;
     overlay.classList.remove('visible');
     document.body.classList.remove('overlay-open');
     document.documentElement.style.removeProperty('--scrollbar-w');
