@@ -137,3 +137,13 @@ function unitEl(id) {
     var el = shapeEl('group', id) || shapeEl('lazy', id) || shapeEl('card', id);
     return el && !el.closest('.note-cards-body') ? el : null;
 }
+
+/* Scroll unit *id* to the middle of the view; returns its node, or null
+   while it has none. The one way to bring a unit into view by its id: what
+   decides whether a unit has a node (chunks, today always in the document)
+   only has to make this function give it one. */
+function scrollToUnit(id) {
+    var el = unitEl(id);
+    if (el) el.scrollIntoView({block: 'center'});
+    return el;
+}

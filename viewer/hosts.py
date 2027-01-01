@@ -38,8 +38,9 @@ class CardBrowserWindow(QMainWindow):
         super().closeEvent(a0)
 
 
-def open_card_browser_window():
-    """Open the Card Browser as a standalone window (singleton)."""
+def open_card_browser_window() -> CardBrowserWidget:
+    """Open the Card Browser as a standalone window (singleton); returns its
+    widget."""
     if CardBrowserWindow._instance is None:
         CardBrowserWindow._instance = CardBrowserWindow(mw)
     CardBrowserWindow._instance.show()
@@ -47,6 +48,7 @@ def open_card_browser_window():
     # Refresh the top-level deck dropdown (a deck may have been added/removed);
     # this is a no-op render when the selection is unchanged.
     CardBrowserWindow._instance._widget._populate_combo()
+    return CardBrowserWindow._instance._widget
 
 
 # ── Embedded mode ──
@@ -70,7 +72,7 @@ class EmbeddedBrowser:
         gui_hooks.deck_browser_did_render.append(self._reassert)
         gui_hooks.overview_did_refresh.append(self._reassert)
 
-    def show(self) -> None:
+    def show(self) -> CardBrowserWidget:
         if self._widget is None:
             self._widget = CardBrowserWidget(mw)
             mw.mainLayout.addWidget(self._widget)
@@ -90,6 +92,7 @@ class EmbeddedBrowser:
 
         # Refresh content (deck list may have changed)
         self._widget._populate_combo()
+        return self._widget
 
     def hide(self) -> None:
         if not self._active:
@@ -126,21 +129,25 @@ class EmbeddedBrowser:
             self._widget = None
 
 
-def open_card_browser_embedded():
-    """Show the browser inside Anki's main window."""
+def open_card_browser_embedded() -> CardBrowserWidget:
+    """Show the browser inside Anki's main window; returns its widget."""
     if EmbeddedBrowser._instance is None:
         EmbeddedBrowser._instance = EmbeddedBrowser()
-    EmbeddedBrowser._instance.show()
+    return EmbeddedBrowser._instance.show()
 
 
 def open_card_browser():
-    """Open the Card Browser using the configured mode."""
+    """Open the Card Browser using the configured mode. Opened during a
+    review it shows the card being reviewed, as Anki's browser does."""
     conf = mw.addonManager.getConfig(__name__.split(".")[0]) or {}
     mode = conf.get("mode", "embedded")
     if mode == "window":
-        open_card_browser_window()
+        widget = open_card_browser_window()
     else:
-        open_card_browser_embedded()
+        widget = open_card_browser_embedded()
+    card = mw.reviewer.card if mw.state == "review" else None
+    if card is not None:
+        widget.show_card(card.id)
 
 
 def _on_profile_will_close() -> None:

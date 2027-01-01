@@ -158,6 +158,15 @@ class PageBuilder:
             out.extend(members if members else [int(c)])
         return [CardId(c) for c in out]
 
+    def unit_of(self, cid: int) -> int:
+        """The lead cid of the unit *cid* is rendered in (itself, if it is
+        not part of an IO or note group built so far)."""
+        for groups in (self.io_groups, self.note_groups):
+            for lead, members in groups.items():
+                if cid in members:
+                    return lead
+        return cid
+
     def grouped_cids(self) -> set[int]:
         """Every cid currently rendered as part of an IO or note group."""
         grouped: set[int] = set()

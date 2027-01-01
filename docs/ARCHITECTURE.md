@@ -72,6 +72,7 @@ card-browser/
 │   ├── auto_refresh.py         AutoRefreshMixin — refresh on structural changes and finished syncs
 │   ├── undo.py                 UndoMixin — undo / redo buttons
 │   ├── duplicates.py           FindDuplicatesMixin — Anki's Find Duplicates dialog, its groups shown here
+│   ├── card_navigation.py      CardNavigationMixin — going to one card (opening during a review)
 │   ├── filtered_deck.py        FilteredDeckMixin — Anki's Filtered Deck dialog on the search being shown
 │   ├── filter_bar.py           Advanced filter panel + criteria builders + active-filter chips
 │   ├── on_demand_combo.py      OnDemandComboBox — a combo that asks for its rows when opened or focused
@@ -222,8 +223,9 @@ shown in a card's corner, and its `STATE_ICONS`.
 ### `decks/` — deck tree queries and mutations
 
 **`data.py`** — stateless functions over `mw.col.decks`:
-`get_top_level_decks()` (`[(deck_id, name), ...]` for the combo box) and
-`find_deck_node(deck_id)` (DFS lookup of a `DeckTreeNode`).
+`get_top_level_decks()` (`[(deck_id, name), ...]` for the combo box),
+`find_deck_node(deck_id)` (DFS lookup of a `DeckTreeNode`) and
+`top_level_deck_of_card(cid)` (where the dropdown has to be to show a card).
 
 **`ops.py`** — prompt-driven flows shared by the sidebar context menu and the
 tray's header "+" menus, so the dialogs and validation exist once:
@@ -394,7 +396,10 @@ bridge commands; the page update comes from the refresh pipeline.
   reads them (on a large deck that costs as much as the rest of the render);
   renders and note ops only emit `tags_changed`.
 - **Lazy-load / preview serving**: `_on_lazy_load`, `_on_lazy_load_note_cards`,
-  `_on_preview_card`, `scroll_to_deck`. `_eval_card_html(js)` is how every
+  `_on_preview_card`, `scroll_to_deck`. `reveal_card(cid)` sends the page to
+  the unit a card is in (`revealUnit`, see *Going to a card*); `holds_card` /
+  `shows_card` say whether the deck on show has the card and whether the
+  filters let it through. `_eval_card_html(js)` is how every
   eval that puts card content on the page is sent (fills, previews, unit and
   section replaces, the detail overlay): it first sends the notetype
   stylesheets that content needs and the page lacks.
@@ -591,6 +596,11 @@ applies it with `set_search_query` and moves the deck dropdown to "All decks",
 since the duplicates of a note can be in any deck. The dialog's "Tag
 Duplicates" runs Anki's own op, which reaches the page through the op pipeline.
 
+**`card_navigation.py`** — **`CardNavigationMixin`**: `show_card(cid)` moves
+the dropdown to the card's top-level deck unless the deck on show has the
+card, clears the filters (with a toast) only when they hide it, and asks the
+tray to reveal it. See *Going to a card*.
+
 **`filtered_deck.py`** — **`FilteredDeckMixin`**: `create_filtered_deck` opens
 Anki's Filtered Deck dialog on the search the view runs
 (`core/search.py::scoped_search`: the box's query within the deck being
@@ -632,7 +642,9 @@ the menu's Recent section and the search box's completer.
 - A module-level `profile_will_close` hook closes the window host and tears down
   the embedded widget, so no state from the old collection survives a profile
   switch. The host singletons and their hooks remain; they no-op until reopened.
-- **`open_card_browser()`** picks the host from the `mode` config key.
+- **`open_card_browser()`** picks the host from the `mode` config key. Opened
+  while Anki's main window is in its review state, it then calls the widget's
+  `show_card` for the reviewer's card, as Anki's own browser opens at it.
 
 **`style.py`** — `_QSS` (the Qt stylesheet for native widgets, palette-aware for
 light/dark), the toolbar SVG icon templates, and `_svg_icon()`.
@@ -664,7 +676,8 @@ one script (see `assets.py` above):
   right by `forgetUnit` / `moveUnitId`. `unitIds`, `unitStep`, `unitRange` and
   `hasUnit` answer questions of order and membership without the nodes; `unitEl`
   and `_detailUnits` give the nodes of units that have one, and `shapeEl` is the
-  one way from an id to its node. See *Unit order*.
+  one way from an id to its node. `scrollToUnit(id)` is the one way to bring a
+  unit into view by its id. See *Unit order*.
 - **`40_lazy.js`** — a second `IntersectionObserver` (400 px margin) batches
   `data-lazy` keys and requests renders via `pycmd('lazy_load:…')`; a bridge-race
   retry and a periodic rescue sweep keep placeholders from sticking; `fillCards` /
@@ -880,6 +893,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `clear_filters` | `1` | Empty-state "Clear all filters" button → emits `clear_filters_requested` → viewer resets every filter control |
 | `set_collapsed` | `deck_id:0/1` | Records a section's explicit collapse state and persists it to the collection config |
 | `sort` | sort_key | A table column header was clicked → emits `sort_requested` → viewer sets the sort (or flips direction) |
+| `reveal_card` | cid | The page mounted the deferred section a reveal was waiting for → `reveal_card` again, now that the card's unit is known |
 | `mount_section` | deck_id | Deferred-mode: serve one section's cards container on approach → `mountSection()` swaps it in for the empty one |
 | `lazy_load` | cids | Renders cards/groups and injects via `fillCards()` |
 | `lazy_load_note_cards` | cids | Renders a note group's individual cards |
@@ -1188,6 +1202,19 @@ so that nothing that depends on order or membership needs a node per card.
   the first time, which go by position on screen; toggling one unit's selection
   and the suspend / bury toggle keys, which act on the focused unit's node.
   `unitEl` and `_detailUnits` serve these and only see units in the document.
+- **Going to a card.** `revealUnit(deckId, unitId, cardId)` (`75_keyboard.js`,
+  sent by `CardTray.reveal_card`) opens the collapsed sections around the
+  deck's body (`expandSectionPath`, shared with `scrollToSection`), scrolls
+  with `scrollToUnit` (`35_units.js`) and puts the focus ring on the unit.
+  Python names the unit (`PageBuilder.unit_of`: a grouped card's lead), since
+  the page's lists hold units, not the cards inside a group. In deferred mode
+  a section's groups are only worked out when it is mounted: `revealUnit`
+  then requests the mount through the usual `mount_section`, and `mountSection`
+  sends `reveal_card` back so that Python can name the unit. Cards fill after
+  the page is shown and are taller than their placeholders, so the revealed
+  unit is held: `fillCards` calls `keepRevealed`, which scrolls to it again,
+  until the first wheel, mouse, key or touch input. A step that takes units
+  out of the document only has to make `scrollToUnit` give the unit a node.
 - **From an id to its node.** Every node that stands for a card or a unit has
   an element id made of its shape and its id: `card-<cid>` on a card frame or
   table row (beside `data-cid`), `group-<lead cid>` on a note group

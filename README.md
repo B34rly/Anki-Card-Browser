@@ -44,6 +44,8 @@ other add-ons show up automatically without a full reload.
 - **Filtered deck from a search** — `Ctrl+G` (or the ☆ menu) opens Anki's
   Filtered Deck dialog on the search being shown, within the deck being shown;
   `Ctrl+Alt+G` makes it the deck's second filter.
+- **Opens at the card you are reviewing** — open the browser during a review
+  and it shows that card: its deck, scrolled to, with the focus ring on it.
 - **Sidebar tree** — a **Decks** section with a collapsible tree of your
   subdecks; click one to jump to it, and it highlights as you scroll. Collapse
   state is remembered. Around it, the sections of Anki's own browser

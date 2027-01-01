@@ -374,6 +374,7 @@ class CardTray(
         "set_collapsed": ViewPrefsMixin._on_set_collapsed,
         "sort": _on_sort,
         "mount_section": RenderMixin._on_mount_section,
+        "reveal_card": RenderMixin._on_reveal_card,
         "lazy_load": RenderMixin._on_lazy_load,
         "lazy_load_note_cards": RenderMixin._on_lazy_load_note_cards,
         "preview_card": RenderMixin._on_preview_card,

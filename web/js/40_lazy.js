@@ -96,6 +96,7 @@ function fillCards(data) {
         }
     }
     affectedChunks.forEach(relayoutChunk);
+    keepRevealed();
 }
 
 function fillNoteCards(gk, html) {
@@ -155,6 +156,7 @@ function mountSection(did, html) {
     _reapplySelection(el);
     _reapplyKbFocus(el);
     initLazy();  /* observe the fresh placeholders (re-observing is a no-op) */
+    _revealMounted(did);
 }
 
 function initSectionMount() {

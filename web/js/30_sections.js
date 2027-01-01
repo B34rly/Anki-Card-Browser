@@ -67,10 +67,9 @@ function toggleSection(deckId) {
        state if this message replayed or raced a re-render. */
     pycmd('set_collapsed:' + deckId + ':' + (collapsing ? 1 : 0));
 }
-function scrollToSection(deckId) {
-    var el = document.querySelector('[data-deck-id="' + deckId + '"]');
-    if (!el) return;
-    var p = el.parentElement;
+/* Open every collapsed section body from *node* upwards (itself included). */
+function expandSectionPath(node) {
+    var p = node;
     while (p) {
         if (p.classList && p.classList.contains('deck-body') && p.style.height === '0px') {
             p.style.height = 'auto';
@@ -86,6 +85,11 @@ function scrollToSection(deckId) {
         }
         p = p.parentElement;
     }
+}
+function scrollToSection(deckId) {
+    var el = document.querySelector('[data-deck-id="' + deckId + '"]');
+    if (!el) return;
+    expandSectionPath(el.parentElement);
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     var hdr = el.querySelector('.deck-header');
     if (hdr) {

@@ -517,3 +517,34 @@ class RenderMixin:
     def scroll_to_deck(self, deck_id: int) -> None:
         """Scroll the webview to a specific deck section."""
         self._web.eval(f"scrollToSection({deck_id})")
+
+    def holds_card(self, cid: int) -> bool:
+        """Whether *cid* is in the deck on show, filtered out or not."""
+        return cid in self._tracker.known_cards
+
+    def shows_card(self, cid: int) -> bool:
+        """Whether *cid* is among the cards of the current page: in the deck
+        on show and not filtered out."""
+        col = mw.col
+        if col is None or not self.holds_card(cid):
+            return False
+        allowed = self._filter_pass(
+            col, self._tree_root.deck_id, [cid],
+            get_cards_metadata(col, [cid]), col.sched.today,
+        )
+        return allowed is None or cid in allowed
+
+    def reveal_card(self, cid: int) -> None:
+        """Scroll the page to the unit *cid* is in and put the focus ring on
+        it, opening its section if need be. Nothing happens for a card the
+        page does not have."""
+        deck_id = self._tracker.known_cards.get(cid)
+        if deck_id is None:
+            return
+        self._web.eval(
+            f'revealUnit({deck_id}, "{self._builder.unit_of(cid)}", "{cid}")'
+        )
+
+    def _on_reveal_card(self, col, payload: str) -> None:
+        """The page mounted the section a reveal was waiting for."""
+        self.reveal_card(int(payload))
