@@ -127,7 +127,7 @@ def test_deferred_mount_respects_active_filters(tray, fake_mw, monkeypatch):
     assert str(cids["date"]) not in mounts[0]  # date scone doesn't match
 
 
-def test_deferred_tree_ops_converge_with_full_render(tray, fake_mw, monkeypatch):
+def test_deferred_tree_op_replaces_the_card_in_place(tray, fake_mw, monkeypatch):
     col = fake_mw.col
     cids = col._test_cids
     monkeypatch.setattr(builder_mod, "SECTION_DEFER_LIMIT", 2)
@@ -135,9 +135,10 @@ def test_deferred_tree_ops_converge_with_full_render(tray, fake_mw, monkeypatch)
 
     pages_before = len(tray._web.pages)
     tray._on_bridge_cmd(f"suspend:{cids['apple']}")
-    # Targeted patches are disabled in deferred mode — the op pipeline must
-    # answer with one full render instead.
-    assert len(tray._web.pages) == pages_before + 1
+    # The root deck's own cards are on a deferred page from the start, so
+    # the op is answered as on any other page.
+    assert len(tray._web.pages) == pages_before
+    assert len(tray._web.evals_matching(f"replaceCard({cids['apple']},")) == 1
 
 
 def test_deferred_section_without_matches_left_goes_from_the_page(
