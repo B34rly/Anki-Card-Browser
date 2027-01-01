@@ -70,7 +70,7 @@ card-browser/
 │   └── style.py                Qt stylesheet + toolbar SVG icons
 ├── web/                    CSS + JS for the webview
 │   ├── tray.css                Styles
-│   └── js/                     10_mode_menus.js … 90_toast.js — concatenated in name order into one script
+│   └── js/                     10_mode_menus.js … 35_units.js … 90_toast.js — concatenated in name order into one script
 ├── docs/
 │   ├── ARCHITECTURE.md      This file
 │   ├── ROADMAP.md           Feature/UX/risk backlog and improvement plan
@@ -348,10 +348,13 @@ into the dict it was constructed with (`PageSheets.needed`).
   groups.
 - Lazy placeholders: `_placeholder_html` (shared frame), `_card_placeholder`,
   `_group_placeholder`.
-- `build_items` → `_build_cards_items` / `_build_notes_items` — one deck's own
-  cards, dispatched by display mode; placeholders normally, or full HTML up front
-  when `RenderContext.eager` is set (see *Performance*). Units are wrapped in
-  `.card-chunk` grids of `CHUNK_UNITS` each; a group is one unit and never split.
+- `build_items` → `_build_cards_items` / `_build_notes_items` — the `.deck-cards`
+  container of one deck's own cards, dispatched by display mode; placeholders
+  normally, or full HTML up front when `RenderContext.eager` is set (see
+  *Performance*). Units are wrapped in `.card-chunk` grids of `CHUNK_UNITS` each;
+  a group is one unit and never split. The container carries its units' ids in
+  render order (`data-units`), which the page takes as the deck's unit order (see
+  *Unit order*).
 - `build_section(ctx, node, full_path, depth)` — recursive collapsible deck
   section: own cards + child sections, collapse state, header counts, the "+"
   menu and Review/Force-review buttons. Under active filters, empties are hidden
@@ -529,14 +532,21 @@ one script (see `assets.py` above):
 - **`20_overlay.js`** — detail overlay: `expandCard` / `expandNoteGroup` open it
   (unless the click was a selection gesture — see *Multiselect*), `showCardDetail`
   swaps or directionally slides in the new content, `overlayNav` steps through
-  rendered units, `closeOverlay` (Escape when nothing is selected), the note-group
+  the page's units (see *Unit order*), `closeOverlay` (Escape when nothing is selected), the note-group
   card-preview dropdown and per-card expand/collapse.
 - **`30_sections.js`** — header "+" dropdown, animated section collapse/expand,
   scroll-spy (`IntersectionObserver` reporting the topmost visible section).
+- **`35_units.js`** — the page's unit order: for each unit container, the ids of
+  its units in render order, taken from `data-units` (`adoptUnitLists`) and kept
+  right by `forgetUnit` / `moveUnitId`. `unitIds`, `unitStep`, `unitRange` and
+  `hasUnit` answer questions of order and membership without the nodes; `unitEl`
+  and `_detailUnits` give the nodes of units that have one. See *Unit order*.
 - **`40_lazy.js`** — a second `IntersectionObserver` (400 px margin) batches
   `data-lazy` keys and requests renders via `pycmd('lazy_load:…')`; a bridge-race
   retry and a periodic rescue sweep keep placeholders from sticking; `fillCards` /
-  `fillNoteCards` inject the results.
+  `fillNoteCards` inject the results. A third observer requests deferred sections
+  on approach; `mountSection` swaps the container Python answers with in for the
+  empty one.
 - **`42_card_sheets.js`** — `setCardSheets` adds or replaces a notetype's
   `<style>` in `#card-sheets`, keeping notetype-id order.
 - **`45_search.js`** — search UX: `highlightMatches` wraps the active substring
@@ -565,13 +575,13 @@ one script (see `assets.py` above):
   refreshes keep working; dragging a selected unit drags the whole selection (see
   *Multiselect*); external drags are refused so a drop can never navigate the page.
 - **`70_select.js`** — multiselect: `toggleSelect`, `_selectRangeTo` (shift-click
-  range), `clearSelection`, `updateSelectionBar`, `selectionAction` (sends
+  range) and `selectAll` (both from the unit order), `clearSelection`, `updateSelectionBar`, `selectionAction` (sends
   `bulk:<action>:<ids>`). See *Multiselect*.
 - **`75_keyboard.js`** — the single place every keyboard binding lives: one
   document-level keydown listener dispatches through a declarative `KEYMAP`
   (each binding names its contexts — typing/help/overlay/grid); owns the grid
-  focus ring (`_kbFocusId`, arrow navigation, single-key actions routed through
-  the bulk path) and renders the `?` cheat-sheet from the same table so it
+  focus ring (`_kbFocusId`; left/right follow the unit order, up/down go by
+  position on screen; single-key actions routed through the bulk path) and renders the `?` cheat-sheet from the same table so it
   can't drift.
 - **`80_updates.js`** — targeted DOM updates: `_cardEl`/`_groupEl` give
   `replaceCard`/`removeCard` and `replaceGroup`/`removeGroup` separate,
@@ -579,8 +589,10 @@ one script (see `assets.py` above):
   note group whose lead shares the cid; removing a unit purges it from the
   JS selection set and updates the selection bar; `replaceSection` re-applies
   the live selection to the rebuilt subtree (`_reapplySelection`, see
-  `70_select.js`); `moveUnit` relocates a unit's element into another
-  section's chunk (silent cross-section moves — see *Drag & Drop*);
+  `70_select.js`); `moveUnit` moves a unit to another section, in the unit
+  order and then its element into that section's chunk (silent cross-section
+  moves — see *Drag & Drop*); `replaceSection` adopts the rebuilt section's
+  unit lists and removing a unit drops it from its list;
   plus `updateHeaderCounts` and section-anchored scroll save/restore.
 - **`90_toast.js`** — `showToast`: transient in-page action feedback
   (bottom-center pill, auto-hides), evaled from op success callbacks.
@@ -704,7 +716,7 @@ own stylesheet so that a notetype's rule still wins a tie with a tray rule.
 | `clear_filters` | `1` | Empty-state "Clear all filters" button → emits `clear_filters_requested` → viewer resets every filter control |
 | `set_collapsed` | `deck_id:0/1` | Records a section's explicit collapse state and persists it to the collection config |
 | `sort` | sort_key | A table column header was clicked → emits `sort_requested` → viewer sets the sort (or flips direction) |
-| `mount_section` | deck_id | Deferred-mode: serve one section body's cards on approach → `mountSection()` |
+| `mount_section` | deck_id | Deferred-mode: serve one section's cards container on approach → `mountSection()` swaps it in for the empty one |
 | `lazy_load` | cids | Renders cards/groups and injects via `fillCards()` |
 | `lazy_load_note_cards` | cids | Renders a note group's individual cards |
 | `preview_card` | cid | Renders a card's answer into the overlay preview |
@@ -835,8 +847,8 @@ duplicated by a refresh.
 - **Review history** — single-card details append a table of the card's last
   8 revlog entries (when, kind, rating, interval, time taken), newest first
   (`rendering/detail.py::build_revlog_table`); IO/note-group details omit it.
-- **Navigation** — edge arrows or ←/→ step through the rendered units in page
-  order (`overlayNav`); the overlay content slides left or right in the travel
+- **Navigation** — edge arrows or ←/→ step through the page's units in order
+  (`overlayNav`, from the unit order: the unit stepped to needs no node); the overlay content slides left or right in the travel
   direction (`showCardDetail` in `web/js/20_overlay.js`) instead of swapping
   instantly, so stepping through a deck reads as continuous motion rather than a
   jump-cut.
@@ -868,17 +880,17 @@ A full re-render resets the overlay; `detail_closed` from JS clears the state.
 
 While in edit mode, Ctrl/Cmd-click toggles a card frame or note group into a
 selection instead of opening the detail overlay; Shift-click selects the
-contiguous range of rendered units from the last toggled one; once any unit is
+contiguous range of units from the last toggled one; once any unit is
 selected, **plain clicks also toggle membership** rather than opening the
 overlay, so the grid becomes select-first for the rest of the gesture. **Ctrl/
 Cmd+A** (`selectAll()`, `web/js/70_select.js`) selects every *visible*
-rendered unit — including not-yet-loaded lazy placeholders, since `_selId`
-falls back to a placeholder's `data-lazy` key, but skipping units inside a
+unit — not-yet-loaded lazy placeholders included, but skipping units inside a
 collapsed section (`.deck-body.collapsed`) so the selection matches what the
 user can see — and is ignored while the overlay is open or a form control is
-focused. Selection ids are unit ids
-(`data-cid`, `data-group-lead`, or `data-lazy`), tracked client-side in
-`web/js/70_select.js`.
+focused. Ranges and select-all take their ids from the unit order (see *Unit
+order*) and then mark whichever of those units have a node. Selection ids are
+unit ids (a node's `data-cid`, `data-group-lead`, or `data-lazy`), tracked
+client-side in `web/js/70_select.js`.
 
 A fixed bottom bar (`rendering.build_selection_bar()`, injected once per page by
 `tray/render.py::_render_page`) shows the selection count and buttons for flag
@@ -917,6 +929,37 @@ placeholder that fills in via `fillCards` (`web/js/40_lazy.js`) does the same
 for its unit; and `removeCard`/`removeGroup` purge a deleted/moved-out id from
 the selection and refresh the selection bar — so a targeted refresh can never
 silently leave the selection stale.
+
+## Unit order
+
+A *unit* is what one grid cell or table row stands for: a card, a note group or
+an image-occlusion group, named by its lead card id. Which units the page has,
+and in what order, is data the page holds beside the DOM (`web/js/35_units.js`),
+so that nothing that depends on order or membership needs a node per card.
+
+- **Where it comes from.** Python writes the ids of a container's units, in
+  render order, into `data-units` on the container: `.deck-cards`
+  (`PageBuilder.build_items`) and the table body (`rendering/table.py`). They
+  come from the same list the unit HTML is built from. `adoptUnitLists` takes
+  them over whenever a container enters the page (page load, `replaceSection`,
+  `mountSection`) and empties the attribute, which stays as the mark of a unit
+  container. A deferred section's empty container has no `data-units` and so no
+  units until its replacement arrives.
+- **What keeps it right.** A full render starts from fresh lists. Between
+  renders, `removeCard` / `removeGroup` drop the unit (`forgetUnit`) and
+  `moveUnit` moves it in the lists first (`moveUnitId`) and places the node by
+  the result. Filling or replacing a unit keeps its id, and splitting or
+  dropping a chunk is layout only: neither touches a list.
+- **Page order** is the containers in document order, each with its list. A
+  container inside a collapsed section is skipped where only visible units count.
+- **Who reads it.** `overlayNav` (previous / next), `_selectRangeTo` and
+  `selectAll`, the keyboard's left/right step, and its check that the focused
+  unit is still on the page.
+- **What still needs a node.** Marking a unit (`.selected`, `.kb-focus`) and
+  scrolling it into view; moving the focus ring up or down and placing it for
+  the first time, which go by position on screen; toggling one unit's selection
+  and the suspend / bury toggle keys, which act on the focused unit's node.
+  `unitEl` and `_detailUnits` serve these and only see units in the document.
 
 ## Drag & Drop
 
@@ -1022,6 +1065,7 @@ Anki collection** — no mocked data layer (285 tests total):
    the op-driven refresh pipeline, toasts, and targeted refreshes end-to-end on
    the Python side.
 3. **Live DOM** (`test_dom_lazy_load.py`, `test_dom_chunks.py`, `test_dom_grid.py`,
+   `test_dom_unit_order.py`,
    `test_dom_state_sync.py`, `test_dom_card_sheets.py`,
    `test_drag_drop.py`, `test_multiselect.py`, via `webview_harness.py`) — the
    exact page HTML loaded into a real offscreen `QWebEngineView` with `pycmd`

@@ -2,6 +2,8 @@
    Selection holds unit ids (data-cid or data-group-lead) as strings. While a
    selection exists, plain clicks toggle membership instead of opening the
    detail overlay; Shift-click selects the range from the last toggled unit.
+   Ranges and select-all come from the page's unit order (35_units.js), so
+   they cover units whatever state their nodes are in.
    Bulk actions send `bulk:<action>:<leads>` — Python expands group leads to
    their members, applies the action, refreshes the units, and calls
    clearSelection(). */
@@ -45,37 +47,22 @@ function toggleSelect(el) {
 }
 
 function _selectRangeTo(el) {
-    var units = _detailUnits();
-    var ids = units.map(function(u) { return _unitDetailId(u); });
-    var from = ids.indexOf(_selectAnchor);
-    var to = ids.indexOf(_selId(el));
-    if (from < 0 || to < 0) { toggleSelect(el); return; }
-    var lo = Math.min(from, to), hi = Math.max(from, to);
-    for (var i = lo; i <= hi; i++) {
-        var id = _selId(units[i]);
-        if (id && !_selected.has(id)) {
-            _selected.add(id);
-            units[i].classList.add('selected');
-        }
-    }
+    var range = unitRange(_selectAnchor, _selId(el));
+    if (!range) { toggleSelect(el); return; }
+    range.forEach(function(id) { _selected.add(id); });
+    _reapplySelection(document);
     _selectAnchor = _selId(el);
     updateSelectionBar();
 }
 
-/* Ctrl/Cmd+A selects every visible rendered unit: filtered-out cards aren't
-   in the DOM, and units inside a collapsed section are skipped so "select
-   all" matches what the user can actually see. (.collapsed covers persisted
+/* Ctrl/Cmd+A selects every visible unit: filtered-out cards are not units of
+   the page, and units inside a collapsed section are skipped so "select all"
+   matches what the user can actually see. (.collapsed covers persisted
    collapse, mid-animation collapse, and initial height:0 renders alike.) */
 function selectAll() {
     if (!_editMode) return;
-    _detailUnits().forEach(function(el) {
-        if (el.closest('.deck-body.collapsed')) return;
-        var id = _selId(el);
-        if (id && !_selected.has(id)) {
-            _selected.add(id);
-            el.classList.add('selected');
-        }
-    });
+    unitIds(true).forEach(function(id) { _selected.add(id); });
+    _reapplySelection(document);
     updateSelectionBar();
 }
 /* Ctrl/Cmd+A is bound in web/js/75_keyboard.js. */
@@ -90,18 +77,15 @@ function clearSelection() {
     updateSelectionBar();
 }
 
-/* Re-mark selected units inside *root* after a targeted DOM rebuild
-   (replaceSection) — fresh elements arrive without the .selected class.
-   Placeholders count too (a rebuild may collapse a selected card into one);
-   inner cards of an expanded note group are not units and never match. */
+/* Mark the nodes of selected units inside *root*: after the selection grew
+   by ids (a range, select-all), and after a targeted DOM rebuild
+   (replaceSection, mountSection), whose fresh nodes arrive unmarked.
+   Placeholders count too (a rebuild may collapse a selected card into one). */
 function _reapplySelection(root) {
     if (_selected.size === 0) return;
-    root.querySelectorAll('[data-cid], [data-group-lead], [data-lazy]')
-        .forEach(function(el) {
-            if (el.closest('.note-cards-body')) return;
-            var id = _selId(el) || el.getAttribute('data-lazy');
-            if (id && _selected.has(id)) el.classList.add('selected');
-        });
+    _detailUnits(root).forEach(function(el) {
+        if (_selected.has(_selId(el))) el.classList.add('selected');
+    });
 }
 
 function updateSelectionBar() {

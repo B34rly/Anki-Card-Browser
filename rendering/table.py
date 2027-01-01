@@ -7,9 +7,11 @@ render already fetched (sfld, deck, due, ease, …), so building rows costs
 no extra SQL and no template rendering.
 
 Rows carry data-cid and open the detail overlay through the same
-expandCard/maybeSelect path as card frames, so selection, the bulk bar and
-keyboard navigation work unchanged. Column headers send `sort:<key>` so the
-Qt toolbar owns the sort state, exactly like every other filter control.
+expandCard/maybeSelect path as card frames, and the table body carries its
+rows' ids in order (data-units) as a deck's card container does, so selection,
+the bulk bar and keyboard navigation work unchanged. Column headers send
+`sort:<key>` so the Qt toolbar owns the sort state, exactly like every other
+filter control.
 """
 from __future__ import annotations
 
@@ -93,10 +95,10 @@ def build_card_table(
         for key, label in _COLUMNS
     )
     shown = ordered_cids[:TABLE_ROW_LIMIT]
+    row_cids = [cid for cid in shown if cid in meta]
     rows = "".join(
-        _row_html(cid, m, today, deck_names.get(m.get("did", 0), ""))
-        for cid in shown
-        if (m := meta.get(cid)) is not None
+        _row_html(cid, meta[cid], today, deck_names.get(meta[cid].get("did", 0), ""))
+        for cid in row_cids
     )
     notice = ""
     if len(ordered_cids) > len(shown):
@@ -108,6 +110,6 @@ def build_card_table(
         f'<div class="card-table-wrap">'
         f'<table class="card-table">'
         f'<thead><tr>{headers}</tr></thead>'
-        f'<tbody>{rows}</tbody>'
+        f'<tbody data-units="{",".join(map(str, row_cids))}">{rows}</tbody>'
         f'</table>{notice}</div>'
     )

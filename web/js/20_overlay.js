@@ -2,7 +2,7 @@
    Clicking a card / group asks Python for a full detail view (content, stats,
    action bar); Python answers with showCardDetail(html, id, isRefresh). While
    it is open, actions re-push a fresh detail (isRefresh=true) and left/right
-   arrows step through units. */
+   arrows step through the page's units (35_units.js). */
 var _overlayId = null;
 
 function expandCard(el) {
@@ -93,36 +93,14 @@ function detailShowSide(e, side) {
 }
 /* Detail-overlay actions reuse cardAction; Python re-pushes the open detail
    after applying the action, so the overlay refreshes itself. */
-/* Units in page order: loaded cards/groups AND lazy placeholders (their
-   data-lazy key is the unit's lead cid, so a detail can be requested before
-   the card has filled in). Inner cards of an expanded note group don't
-   qualify. */
-function _detailUnits() {
-    return Array.prototype.filter.call(
-        document.querySelectorAll(
-            '.card-frame[data-cid], .note-group[data-group-lead], '
-            + '.card-placeholder[data-lazy], .card-row[data-cid]'),
-        function(el) { return !el.closest('.note-cards-body'); }
-    );
-}
-function _unitDetailId(el) {
-    return el.getAttribute('data-cid') || el.getAttribute('data-group-lead')
-        || el.getAttribute('data-lazy');
-}
 function overlayNav(dir) {
     if (_overlayId === null) return;
-    var units = _detailUnits();
-    var idx = -1;
-    for (var i = 0; i < units.length; i++) {
-        if (_unitDetailId(units[i]) == _overlayId) { idx = i; break; }
-    }
-    if (idx < 0) return;
-    var next = units[idx + dir];
-    if (!next) return;
+    var next = unitStep(_overlayId, dir, false);
+    if (next === null) return;
     _overlayNavDir = dir;  /* consumed by showCardDetail for the slide */
     /* Python shows the detail kind the id stands for: a note group's lead
        gets the note detail. */
-    pycmd('card_detail:' + _unitDetailId(next));
+    pycmd('card_detail:' + next);
 }
 
 /* ── Note group: detail overlay (fields + card template dropdown) ── */

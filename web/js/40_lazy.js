@@ -112,8 +112,8 @@ initLazy();
 /* ── Deferred section bodies (huge trees) ──
    Above SECTION_DEFER_LIMIT cards, Python ships every deck's card container
    empty (.deck-cards.deferred, data-mount). When one nears the viewport we
-   request its contents; the mounted cards are the usual placeholders, so
-   they lazy-fill through the machinery above. */
+   request the container that replaces it; the mounted cards are the usual
+   placeholders, so they lazy-fill through the machinery above. */
 var _mountObserver = new IntersectionObserver(function(entries) {
     entries.forEach(function(entry) {
         if (!entry.isIntersecting) return;
@@ -138,11 +138,13 @@ function _requestMount(el) {
 }
 
 function mountSection(did, html) {
-    var el = document.querySelector('.deck-cards.deferred[data-mount="' + did + '"]');
-    if (!el) return;
-    el.classList.remove('deferred');
-    el.removeAttribute('data-mount');
-    el.innerHTML = html;
+    var deferred = document.querySelector('.deck-cards.deferred[data-mount="' + did + '"]');
+    if (!deferred) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    var el = tmp.firstElementChild;
+    deferred.replaceWith(el);
+    adoptUnitLists(el);
     el.querySelectorAll('.card-chunk').forEach(relayoutChunk);
     highlightMatches(el);
     _reapplySelection(el);
