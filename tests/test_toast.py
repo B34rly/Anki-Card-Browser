@@ -2,7 +2,13 @@
 looked foreign floating over the styled grid)."""
 from __future__ import annotations
 
-from webview_harness import DomPage, spin
+import pytest
+
+from conftest import add_basic_note, addon_module
+from webview_harness import DomPage, spin, visible_toast
+
+actions = addon_module("tray.actions")
+deck_ops = addon_module("decks.ops")
 
 
 def test_action_success_shows_toast(tray, fake_mw):
@@ -53,3 +59,96 @@ def test_dom_toast_sits_above_an_open_selection_bar(qapp, tray, fake_mw):
         assert toast_bottom <= bar_top
     finally:
         page.close()
+
+
+# ── A toast for an op is seen on the page the op leaves the user on ──
+
+
+def _toast_on_the_page_now(tray) -> str | None:
+    """The toast showing on the tray's current page, as it loads."""
+    page = DomPage(tray._web.page_html)
+    try:
+        page.wait_loaded()
+        return visible_toast(page)
+    finally:
+        page.close()
+
+
+def test_dom_undo_toast_is_on_the_page_the_undo_renders(qapp, tray, fake_mw):
+    col = fake_mw.col
+    apple = col._test_cids["apple"]
+    # An undo puts a card's old mod time back: one older than the page, as
+    # it is outside the second the fixture made the cards in.
+    col.db.execute("UPDATE cards SET mod = mod - 60")
+    tray.refresh_tree()
+    tray._on_bridge_cmd(f"suspend:{apple}")
+    pages = len(tray._web.pages)
+
+    actions.undo_redo(tray)
+    assert len(tray._web.pages) == pages + 1
+    assert _toast_on_the_page_now(tray) == "Undid Suspend"
+
+
+def test_dom_toast_for_a_bulk_op_is_on_the_page_rendered_for_it(qapp, tray, fake_mw):
+    """Above 25 changed notes the tray renders the page instead of
+    replacing each card."""
+    col = fake_mw.col
+    cids = [
+        add_basic_note(col, "Parent", f"filler {i}", "x").card_ids()[0]
+        for i in range(26)
+    ]
+    tray.refresh_tree()
+    pages = len(tray._web.pages)
+
+    tray._on_bridge_cmd("suspend:" + ",".join(str(c) for c in cids))
+    assert len(tray._web.pages) == pages + 1
+    assert _toast_on_the_page_now(tray) == "Suspended 26 cards"
+
+
+@pytest.fixture
+def browser(widget, monkeypatch):
+    """The whole browser widget, shown: a deck change is the viewer's to
+    render, which it does only while visible."""
+    monkeypatch.setattr(widget, "isVisible", lambda: True)
+    monkeypatch.setattr(widget.tray, "isVisible", lambda: True)
+    return widget
+
+
+def test_dom_toast_for_a_sidebar_deck_move_is_on_the_rebuilt_page(browser, fake_mw):
+    col = fake_mw.col
+    tray = browser.tray
+    sidebar = browser._sidebar
+    pages = len(tray._web.pages)
+
+    deck_ops.reparent_deck(
+        sidebar, col.decks.id_for_name("Parent::Beta"),
+        col.decks.id_for_name("Parent::Alpha"), sidebar.notice.emit,
+    )
+    assert len(tray._web.pages) > pages
+    assert _toast_on_the_page_now(tray) == (
+        'Moved the deck: it is now "Parent::Alpha::Beta"'
+    )
+
+
+def test_dom_toast_for_an_op_answered_in_place_is_not_repeated_by_a_later_render(
+    qapp, tray, fake_mw
+):
+    apple = fake_mw.col._test_cids["apple"]
+    fake_mw.col.db.execute("UPDATE cards SET mod = mod - 60")
+    fake_mw.col.db.execute("UPDATE notes SET mod = mod - 60")
+    tray.refresh_tree()
+    tray._web.reset_log()
+
+    tray._on_bridge_cmd(f"suspend:{apple}")
+    assert tray._web.pages == []  # answered on the page that has the toast
+    assert tray._web.evals_matching("showToast(") == ['showToast("Suspended 1 card")']
+
+    tray.refresh_tree()
+    assert _toast_on_the_page_now(tray) is None
+
+
+def test_dom_carried_toast_shows_markup_in_its_message_as_text(qapp, tray, fake_mw):
+    """A deck may be named anything, and its name is in the move's toast."""
+    tray.show_op_toast('Moved the deck: it is now "</script><b>x"')
+    tray.refresh_tree()
+    assert _toast_on_the_page_now(tray) == 'Moved the deck: it is now "</script><b>x"'

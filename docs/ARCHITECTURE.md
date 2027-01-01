@@ -311,7 +311,7 @@ card drops to the section that owns the row.
   action that changed the collection emits `subdeck_created`, on which the
   viewer rebuilds the deck rows; the clicked row is gone after that.
 - `notice(message)` carries a short message when such an operation has
-  finished; the viewer shows it as the tray's toast.
+  finished; the viewer shows it as the tray's op toast (`show_op_toast`).
 
 **`decks.py`** — **`DeckSection`** owns the **Decks** row and the deck rows
 below it.
@@ -436,7 +436,7 @@ HTML construction lives in `builder.py`/`details.py`; collection mutations in
 here, used by every mixin): `_web` (`TrayWebView`), `_builder` (`PageBuilder`),
 `_filters` (`FilterState`), `_tracker` (`ChangeTracker`), `_collapsed_decks`,
 `_tree_root`/`_tree_name`, `_scroll_anchor`, `_eager`, `_deferred`, `_mounted`,
-`_edit_mode`, `_open_detail`, `_table_view`, `_density`.
+`_edit_mode`, `_open_detail`, `_op_toast`, `_table_view`, `_density`.
 - **`_on_bridge_cmd(cmd)`**: dispatches `pycmd` messages via the `_BRIDGE` table,
   whose entries point at handlers on `CardTray` and its mixins; per-card/flag
   actions not in the table (any `CARD_ACTIONS` name, or `flag_N`) are matched
@@ -893,7 +893,8 @@ one script (see `assets.py` above):
   unit lists and removing a unit drops it from its list;
   plus `updateHeaderCounts` and section-anchored scroll save/restore.
 - **`90_toast.js`** — `showToast`: transient in-page action feedback
-  (bottom-center pill, auto-hides), evaled from op success callbacks. While
+  (bottom-center pill, auto-hides), evaled from op success callbacks, and
+  shown on load when the page was rendered with an `_initialToast`. While
   the selection bar is open the toast sits above it (CSS, from the bar height
   that `updateSelectionBar` measures).
 
@@ -909,8 +910,17 @@ The browser keeps itself in sync without full page reloads wherever possible.
   path to keep in sync. As a bonus, our own ops get native undo entries for
   free; success feedback is an in-page toast (`showToast`, evaled from the
   op's success callback — see `web/js/90_toast.js`) rather than Anki's native
-  tooltip window, which looks foreign over the styled grid. Two handlers are
-  registered on the hook, split by what changed:
+  tooltip window, which looks foreign over the styled grid. Anki runs the
+  success callback and then fires the hook, so a render answering the op
+  replaces the page that toast went to. An op's feedback therefore goes
+  through `CardTray.show_op_toast`, which also keeps the message in
+  `_op_toast`; `_render_page`, the one place a page is replaced, bakes a
+  kept message into the new page (`_initialToast`) and drops it, and the
+  tray's handler drops it once it has answered an op without a render, so a
+  later render does not repeat it. A deck or notetype change is the viewer's
+  to render: the tray's handler, which runs first, leaves the message for
+  that render. `show_toast` stays for messages no op hook follows. Two
+  handlers are registered on the hook, split by what changed:
   - `CardBrowserWidget._on_operation_did_execute` (`viewer/auto_refresh.py`) handles
     `changes.deck` / `changes.notetype` — repopulates the deck dropdown and
     fully re-renders (renames keep ids but change labels/templates).

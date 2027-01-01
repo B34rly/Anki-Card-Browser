@@ -95,7 +95,7 @@ class CardBrowserWidget(
         self.tray.subdeck_created.connect(self._refresh_current_deck)
         self.tray.tags_changed.connect(self._tag_combo.mark_stale)
         self.tray.tags_changed.connect(self._sidebar.refresh_tags)
-        self._sidebar.notice.connect(self.tray.show_toast)
+        self._sidebar.notice.connect(self.tray.show_op_toast)
         self.tray.flags_updated.connect(self._on_flags_updated)
         self.tray.notetypes_updated.connect(self._on_notetypes_updated)
         self.tray.tag_filter_requested.connect(self._on_tag_filter_requested)
